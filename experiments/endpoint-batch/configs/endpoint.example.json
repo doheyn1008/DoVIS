@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "experiment": {
+    "seed": 7, "max_exchanges": 2, "eval_every": 1, "eval_items": 4,
+    "max_requests": 100, "stop_on_threshold": false, "allow_remote": false,
+    "temperature": 0.0, "max_tokens": 128,
+    "agents": [{"name": "A", "language": "ko"}, {"name": "B", "language": "ja"}]
+  },
+  "endpoints": {
+    "chat_a": {"base_url": "${CHAT_A_URL}", "model": "${CHAT_A_MODEL}",
+               "api_key_env": "CHAT_A_KEY", "timeout_seconds": "${CHAT_TIMEOUT}", "seed_supported": false},
+    "chat_b": {"base_url": "${CHAT_B_URL}", "model": "${CHAT_B_MODEL}",
+               "api_key_env": "CHAT_B_KEY", "timeout_seconds": "${CHAT_TIMEOUT}", "seed_supported": false}
+  },
+  "routes": {
+    "A": {"dialogue": "chat_a", "evaluation": "chat_a"},
+    "B": {"dialogue": "chat_b", "evaluation": "chat_b"}
+  }
+}

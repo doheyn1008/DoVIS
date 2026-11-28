@@ -1,0 +1,36 @@
+name: Endpoint batch client (no GPU)
+
+on:
+  pull_request:
+    paths: ['experiments/endpoint-batch/**', 'experiments/mutual-understanding/**', '.github/workflows/endpoint-batch.yml']
+  push:
+    branches: [main]
+    paths: ['experiments/endpoint-batch/**', 'experiments/mutual-understanding/**', '.github/workflows/endpoint-batch.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    defaults:
+      run:
+        working-directory: experiments/endpoint-batch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Test clients against offline fixtures
+        run: python -m unittest discover -s tests -v
+      - name: Check settings and four-request mock smoke
+        run: |
+          python -m endpoint_batch validate configs/mock.json
+          python -m endpoint_batch smoke configs/mock.json --output "$RUNNER_TEMP/endpoint-smoke"
+      - name: Preserve frozen research sources
+        working-directory: experiments/h1-acquisition
+        run: python -c 'from run_smoke import verify_core_sources; print(verify_core_sources("configs/frozen-core-source-sha256.json"))'

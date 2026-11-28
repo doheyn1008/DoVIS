@@ -11,3 +11,5 @@ experiments/mutual-understanding/runs/
 experiments/mutual-understanding/checkpoints/
 experiments/mutual-understanding/browser-artifacts/
 experiments/mutual-understanding/configs/*.private.json
+experiments/endpoint-batch/runs/
+experiments/endpoint-batch/configs/*.private.json

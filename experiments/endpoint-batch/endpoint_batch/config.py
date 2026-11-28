@@ -33,7 +33,7 @@ def load_env(path):
         os.environ.setdefault(key, value)
 
 
-SECRET_NAME = re.compile(r"(?:^|_)(?:KEY|TOKEN|PASSWORD|PASSWD|PASS|SECRET|CREDENTIALS?)(?:_|$)", re.I)
+SECRET_NAME = re.compile(r"(?:^|_)(?:KEY|TOKEN|PASSWORD|PASSWD|PASS|SECRET|CREDENTIALS?|AUTH_CONFIG)(?:_|$)", re.I)
 ENV_FIELDS = {"base_url": r"(?:^|_)(?:BASE_)?URL$", "model": r"(?:^|_)MODEL(?:_ID)?$",
               "timeout_seconds": r"(?:^|_)TIMEOUT(?:_SECONDS)?$", "declared_revision": r"(?:^|_)(?:MODEL_)?REVISION$"}
 
@@ -61,8 +61,12 @@ def reject_secret_values(value, names):
                 check(child)
         elif isinstance(item, str):
             decoded = unquote(item)
-            require(not any(secret == item or secret == decoded or (len(secret) >= 8
-                            and (secret in item or secret in decoded)) for secret in secrets),
+            def contains(secret):
+                if len(secret) >= 8:
+                    return secret in item or secret in decoded
+                pattern = r"(?<!\w)" + re.escape(secret) + r"(?!\w)"
+                return re.search(pattern, item) is not None or re.search(pattern, decoded) is not None
+            require(not any(contains(secret) for secret in secrets),
                     "Sensitive environment values cannot be used in persisted configuration")
     check(value)
 

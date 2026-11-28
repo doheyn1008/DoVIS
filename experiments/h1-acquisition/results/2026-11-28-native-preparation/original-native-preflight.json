@@ -1,0 +1,1303 @@
+{
+  "kind": "h1-native-admission-preflight-v1",
+  "preparation_only": true,
+  "training_performed": false,
+  "score_gate_executed": false,
+  "protected_images_rendered_or_scored": false,
+  "checkpoints_opened": false,
+  "eligible_for_l2": false,
+  "eligible_for_fresh_experiment": false,
+  "native_qualification_granted": false,
+  "status": "indeterminate_coverage",
+  "native": {
+    "coverage_pass": false,
+    "scene_count": 16,
+    "pair_count": 4,
+    "claim": {
+      "colors": [
+        "red",
+        "blue",
+        "green",
+        "yellow",
+        "purple"
+      ],
+      "shapes": [
+        "circle",
+        "square",
+        "triangle"
+      ],
+      "relations": [
+        "left_of",
+        "above"
+      ]
+    },
+    "role_coverage": {
+      "subject": {
+        "missing_objects": [
+          {
+            "color": "blue",
+            "shape": "triangle"
+          },
+          {
+            "color": "green",
+            "shape": "circle"
+          },
+          {
+            "color": "purple",
+            "shape": "circle"
+          },
+          {
+            "color": "purple",
+            "shape": "square"
+          },
+          {
+            "color": "purple",
+            "shape": "triangle"
+          },
+          {
+            "color": "red",
+            "shape": "triangle"
+          },
+          {
+            "color": "yellow",
+            "shape": "circle"
+          },
+          {
+            "color": "yellow",
+            "shape": "square"
+          },
+          {
+            "color": "yellow",
+            "shape": "triangle"
+          }
+        ],
+        "colors": [
+          "blue",
+          "green",
+          "red"
+        ],
+        "shapes": [
+          "circle",
+          "square",
+          "triangle"
+        ]
+      },
+      "object": {
+        "missing_objects": [
+          {
+            "color": "blue",
+            "shape": "triangle"
+          },
+          {
+            "color": "green",
+            "shape": "circle"
+          },
+          {
+            "color": "purple",
+            "shape": "circle"
+          },
+          {
+            "color": "purple",
+            "shape": "square"
+          },
+          {
+            "color": "purple",
+            "shape": "triangle"
+          },
+          {
+            "color": "red",
+            "shape": "triangle"
+          },
+          {
+            "color": "yellow",
+            "shape": "circle"
+          },
+          {
+            "color": "yellow",
+            "shape": "square"
+          },
+          {
+            "color": "yellow",
+            "shape": "triangle"
+          }
+        ],
+        "colors": [
+          "blue",
+          "green",
+          "red"
+        ],
+        "shapes": [
+          "circle",
+          "square",
+          "triangle"
+        ]
+      }
+    },
+    "missing_relations": [],
+    "minimum_contrast_anchors": 8,
+    "minimum_contrast_pairs": 2,
+    "counterfactual_pool": "same qualification partition only",
+    "diagnostics": {
+      "role_reversal": {
+        "scheduled_anchors": 16,
+        "available_anchors": 16,
+        "available_object_pairs": 4,
+        "unavailable_anchors": 0,
+        "planned_binary_queries": 64,
+        "coverage_pass": true
+      },
+      "color_only": {
+        "scheduled_anchors": 16,
+        "available_anchors": 0,
+        "available_object_pairs": 0,
+        "unavailable_anchors": 16,
+        "planned_binary_queries": 0,
+        "coverage_pass": false
+      },
+      "shape_only": {
+        "scheduled_anchors": 16,
+        "available_anchors": 0,
+        "available_object_pairs": 0,
+        "unavailable_anchors": 16,
+        "planned_binary_queries": 0,
+        "coverage_pass": false
+      },
+      "binding_swap": {
+        "scheduled_anchors": 16,
+        "available_anchors": 0,
+        "available_object_pairs": 0,
+        "unavailable_anchors": 16,
+        "planned_binary_queries": 0,
+        "coverage_pass": false
+      }
+    }
+  },
+  "manifest": {
+    "partitions": {
+      "fit": {
+        "pairs": [
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "green",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "blue",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "purple",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "purple",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "purple",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "green",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "purple",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "purple",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "yellow",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "yellow",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "yellow",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ]
+        ],
+        "pair_sha256": "e80220c79c0b5e3ccab6a252c47d9a76da9f104803dc4884fa097fb8fb03b0d2",
+        "pair_count": 55,
+        "scene_count": 220
+      },
+      "dev": {
+        "pairs": [
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "green",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "purple",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "purple",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "purple",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "square"
+            },
+            {
+              "color": "purple",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "purple",
+              "shape": "triangle"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "circle"
+            },
+            {
+              "color": "yellow",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "square"
+            },
+            {
+              "color": "yellow",
+              "shape": "triangle"
+            }
+          ]
+        ],
+        "pair_sha256": "3714898bb9aa53f7ed2e60a06509691ec65a57396b19072a2a37536558abbcfa",
+        "pair_count": 28,
+        "scene_count": 112
+      },
+      "native": {
+        "pairs": [
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "blue",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "green",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ]
+        ],
+        "pair_sha256": "83a0cb902ac606239b1720da44ddc25f7402e47246c5ba53c2daba0a5e1e902c",
+        "pair_count": 4,
+        "scene_count": 16
+      },
+      "pretest": {
+        "pairs": [
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "blue",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "green",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "green",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ]
+        ],
+        "pair_sha256": "59ae44df3ff29343777ed69089f48bc039ef615028327ea68e854971f0ceb851",
+        "pair_count": 6,
+        "scene_count": 24
+      },
+      "curve": {
+        "pairs": [
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "green",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "green",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "green",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "green",
+              "shape": "square"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ]
+        ],
+        "pair_sha256": "d5bc3c5e68c438e5bc95fc7131df2fbbd0d1db75a9cd4cad8807e2a5830b71ad",
+        "pair_count": 6,
+        "scene_count": 24
+      },
+      "final": {
+        "pairs": [
+          [
+            {
+              "color": "blue",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "blue",
+              "shape": "triangle"
+            },
+            {
+              "color": "green",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "circle"
+            },
+            {
+              "color": "green",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "square"
+            },
+            {
+              "color": "red",
+              "shape": "triangle"
+            }
+          ],
+          [
+            {
+              "color": "green",
+              "shape": "triangle"
+            },
+            {
+              "color": "red",
+              "shape": "circle"
+            }
+          ],
+          [
+            {
+              "color": "red",
+              "shape": "circle"
+            },
+            {
+              "color": "red",
+              "shape": "square"
+            }
+          ]
+        ],
+        "pair_sha256": "bea761c43e3744f3c0cd4bfd63210ca0d53aa16e7f39788fa2fb9a6049833fec",
+        "pair_count": 6,
+        "scene_count": 24
+      }
+    },
+    "pair_intersections": {
+      "curve/dev": 0,
+      "curve/final": 0,
+      "curve/fit": 0,
+      "curve/native": 0,
+      "curve/pretest": 0,
+      "dev/final": 0,
+      "dev/fit": 0,
+      "dev/native": 0,
+      "dev/pretest": 0,
+      "final/fit": 0,
+      "final/native": 0,
+      "final/pretest": 0,
+      "fit/native": 0,
+      "fit/pretest": 0,
+      "native/pretest": 0
+    },
+    "partition_sha256": "58b86b4852bff8b609bf7cbb641db32728cbee6686c10d56836b50c6a1010f00",
+    "all_pair_disjoint": true
+  },
+  "decision": "Coverage only; fresh training and all six fixed-final metrics remain mandatory",
+  "provenance": {
+    "repository_blueprint_sha256": "aeabb50e2543fbfdc24b559f8f41df69e483c7c60244e6592e6aec0fe35ef44d",
+    "historical_development_pair_sha256": "1c3c190107ce23ce8245fb17c402c17d21f836ed4e96b5b13172b082a6ed26f6",
+    "core_sources": {
+      "manifest_sha256": "306cfb3693a3d395b177d15c1d0cd417d6e7baee3659f292ecc0c516878a32c9",
+      "files": 42,
+      "all_unchanged": true
+    },
+    "blueprint_scope": "Pinned repository split definition, not an opened archived model state",
+    "implementation_sha256": "42516e3e1466436387e8ea17f6e90489f4d5cef6254fe24a473fbf8d166b8d09",
+    "preparation_plan_file_sha256": "7a3646909640b20eb737fbb52caeef10f3d0c1861bc9791d5219a74119fbe51b"
+  }
+}

@@ -30,3 +30,16 @@ python -m unittest discover -s tests -v
 ```
 
 CI는 작은 합성 H1 체크포인트 fixture의 업데이트·동결·평가·저장/재개와 데이터/계획 경계를 검사합니다. 원본32회 예비 실험이나 보호 평가를 매 CI마다 다시 실행하지 않습니다.
+
+## 후속: 점수 없는 모국어 평가 입장 검사
+
+`native_preflight.py`는 기존 native 분할의 색·도형·관계와 native 내부에서만 만들 수 있는 이진 진단 수를 검사합니다. 기존 분할은 다섯 색 범위와 색/도형/결합 진단을 충족하지 않아 `indeterminate_coverage`입니다. PNG·점수·체크포인트를 열거나 모국어 자격을 부여하지 않습니다.
+
+별도 v2 준비 계획은 기존 개발83쌍만 학습40/개발15/새 native28쌍으로 재분할하고 새12개 L1 초기값을 고정합니다. 새 native28쌍도 과거 후보 개발에 포함됐다는 이력을 보고서에 표시합니다. 새 가중치의 분할 검증용이며 역사적으로 손대지 않은 의미 평가 집합으로 설명하지 않습니다. 기존 prior는 새 native와 겹치므로 재사용하지 않습니다.
+
+```bash
+python native_preflight.py --output /path/to/new-preparation \
+  --check-against results/2026-11-28-native-preparation
+```
+
+표준 라이브러리만 필요하며 기존 결과 디렉터리를 덮어쓰지 않습니다. [진행 결과와 범위](results/2026-11-28-native-preparation/README.md), [v2 준비 계획](configs/native-v2-preparation.json)을 참고하세요. 이 단계는 새 학습 실행기나 정식 L2 연구를 실행하는 요청이 아닙니다.

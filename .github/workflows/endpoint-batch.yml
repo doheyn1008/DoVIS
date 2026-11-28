@@ -31,6 +31,8 @@ jobs:
         run: |
           python -m endpoint_batch validate configs/mock.json
           python -m endpoint_batch smoke configs/mock.json --output "$RUNNER_TEMP/endpoint-smoke"
+      - name: Check local result-filesystem coordination
+        run: python -m endpoint_batch doctor --directory "$RUNNER_TEMP/endpoint-filesystem"
       - name: Preserve frozen research sources
         working-directory: experiments/h1-acquisition
         run: python -c 'from run_smoke import verify_core_sources; print(verify_core_sources("configs/frozen-core-source-sha256.json"))'

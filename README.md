@@ -5,6 +5,8 @@
 
 실행 방법과 연구 범위: [experiments/mutual-understanding](experiments/mutual-understanding/README.md)
 
+외부 API·공용 GPU의 로컬 모델로 반복 실험하기: [endpoint 클라이언트·배치·SSH 안내](experiments/endpoint-batch/README.md)
+
 ```bash
 cd experiments/mutual-understanding
 python -m mutual_lab demo

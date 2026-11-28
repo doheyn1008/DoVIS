@@ -1,10 +1,12 @@
 """Non-secret configuration. Environment files are parsed as data, never executed."""
 from dataclasses import asdict, dataclass, replace
 import json
+import ipaddress
 import math
 import os
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 from mutual_lab.config import AgentConfig, ExperimentConfig
 
@@ -71,12 +73,23 @@ class Endpoint:
                 "Invalid endpoint max_tokens")
         if self.backend == "openai":
             AgentConfig("endpoint", "en", "endpoint", self.model, self.base_url, self.api_key_env).validate(allow_remote)
+            if self.api_key_env:
+                url = urlsplit(self.base_url)
+                try:
+                    local = ipaddress.ip_address(url.hostname).is_loopback
+                except ValueError:
+                    local = url.hostname == "localhost"
+                require(url.scheme == "https" or local, "Authenticated remote endpoints require HTTPS; loopback HTTP is allowed")
             require(self.mock_error is None, "mock_error is only for the offline fixture")
         else:
             require(isinstance(self.model, str) and bool(self.model), "Mock model label required")
             require(self.base_url == self.api_key_env == "", "Mock endpoints cannot use URLs or credentials")
             require(self.mock_error in {None, "timeout", "unavailable", "invalid"}, "Invalid mock_error")
         return self
+
+    @property
+    def model_identity(self):
+        return self.backend, self.base_url.rstrip("/"), self.model, self.declared_revision
 
 
 @dataclass(frozen=True)
@@ -144,4 +157,5 @@ class Settings:
 
     @property
     def external_evaluator(self):
-        return any(self.endpoints[r["dialogue"]] != self.endpoints[r["evaluation"]] for r in self.routes.values())
+        return any(self.endpoints[r["dialogue"]].model_identity != self.endpoints[r["evaluation"]].model_identity
+                   for r in self.routes.values())

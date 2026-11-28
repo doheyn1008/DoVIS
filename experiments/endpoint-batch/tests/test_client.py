@@ -193,6 +193,35 @@ class OfflineSettingsTests(unittest.TestCase):
                 Settings.from_dict(raw)
             self.assertNotIn("never-print-me", str(caught.exception))
 
+    def test_authenticated_remote_http_is_rejected_while_https_and_loopback_work(self):
+        for url, allowed in (("http://10.0.0.20:8001/v1", False), ("https://10.0.0.20/v1", True),
+                             ("http://127.0.0.1:8001/v1", True), ("http://[::1]:8001/v1", True),
+                             ("http://localhost:8001/v1", True)):
+            raw = mock_settings().to_dict()
+            raw["experiment"]["allow_remote"] = True
+            raw["endpoints"]["fixture"] = {"model": "model", "base_url": url, "api_key_env": "TEST_KEY"}
+            with self.subTest(url=url):
+                if allowed:
+                    Settings.from_dict(raw)
+                else:
+                    with self.assertRaisesRegex(ValueError, "require HTTPS"):
+                        Settings.from_dict(raw)
+
+    def test_timeout_or_generation_changes_do_not_change_model_identity(self):
+        raw = mock_settings().to_dict()
+        raw["endpoints"]["fixture"] = {"model": "same-model", "base_url": "http://127.0.0.1:8001/v1", "declared_revision": "rev1"}
+        raw["endpoints"]["evaluate"] = {**raw["endpoints"]["fixture"], "base_url": "http://127.0.0.1:8001/v1/",
+                                         "timeout_seconds": 300, "temperature": 1, "max_tokens": 256}
+        raw["routes"]["A"]["evaluation"] = "evaluate"
+        settings = Settings.from_dict(raw)
+        self.assertFalse(settings.external_evaluator)
+        self.assertEqual(settings.endpoints["evaluate"].timeout_seconds, 300)
+        for key, value in (("model", "another-model"), ("declared_revision", "rev2"),
+                           ("base_url", "http://127.0.0.1:8002/v1")):
+            changed = copy.deepcopy(raw)
+            changed["endpoints"]["evaluate"][key] = value
+            self.assertTrue(Settings.from_dict(changed).external_evaluator)
+
 
 if __name__ == "__main__":
     unittest.main()

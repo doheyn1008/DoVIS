@@ -22,7 +22,7 @@ python -m endpoint_batch batch configs/batch.mock.json --directory runs/first
 | seeds | 실험 seed+104729×반복 | 반복마다 고유 seed. 지정 시 repeats와 길이가 같아야 함 |
 | max_concurrency | 1 | 같은 batch 디렉터리를 공유하는 모든 협력 프로세스의 총 실행 슬롯 수 |
 | max_attempts | 2 | 중단/실패를 포함하는 단위당 총 시도 상한. 최대5 |
-| unit_timeout_seconds | 3600 | 단위 전체의 wall timeout. 개별 endpoint timeout과 별도 |
+| unit_timeout_seconds | 3600 | 단위의 시도1회에 적용하는 wall timeout. 개별 endpoint timeout과 별도 |
 | retry_delay_seconds | 1 | transient 오류 뒤 다음 attempt 전 대기 |
 
 seed는 원래 `ExperimentConfig.seed`에 전달한다. 명시적인 scene_split/dialogue/evaluation seed가 없으면 원래 실행기처럼 해당 무작위 과정들도 함께 바뀐다. 분할을 고정하려면 `experiment.scene_split_seed`를 명시한다. 문맥 경험 반복은 새로 학습한 독립 L1 모델의 반복이 아니다.
@@ -36,6 +36,8 @@ timeout·연결 실패·HTTP408/429/5xx만 제한적으로 재시도한다. HTTP
 같은 설정·같은 결과 디렉터리로 여러 프로세스를 실행할 수 있다. 결과 디렉터리의 `batch.json`이 구성/소스/프롬프트/작업 ID를 고정하고, 단위 잠금과 공유 슬롯 잠금이 중복 실행·파일 충돌·동시 실행 상한 초과를 막는다. 단위마다 별도 attempt 디렉터리와 stdout/stderr·원자적 상태 파일을 사용한다. 여러 프로세스가 하나의 aggregate 파일을 경쟁해서 덮어쓰지 않으며 `status`가 현재 상태를 읽어 집계한다.
 
 관리 프로세스가 SIGKILL돼도 자식 작업은 상속한 잠금을 종료할 때까지 유지한다. 시간 기반 lease 만료나 PID만으로 활성 작업을 강제로 재점유하지 않는다. 작업이 성공 결과를 남기고 관리 프로세스만 종료된 경우 다음 실행이 그 결과를 검증해 채택한다. 작업도 종료됐고 성공 결과가 없으면 interrupted로 남기고 시도 상한 안에서 새 attempt를 수행한다.
+
+자식 작업도 자체 wall timer를 가지므로 관리 프로세스만 강제 종료돼도 시도의 시간 상한은 유지한다. 타이머를 새 시도마다 적용하므로 전체 배치 예산은 시도 상한×시도별 timeout과 재시도 대기·파일 저장/프로세스 종료 비용을 함께 고려한다. 원격 서버에서 이미 실행 중인 요청의 실제 종료 시점은 별도다.
 
 **실행 중인 lock 파일이나 결과 디렉터리를 지우지 않는다.** 프로세스가 종료되면 커널이 잠금을 해제한다. 서로 다른 디렉터리, 서로 다른 사용자의 무관한 작업, 모델 서버 자체의 요청 수는 이 배치의 동시 실행 제한 대상이 아니다. 공용 GPU 할당과 서버 요청 상한은 운영진과 별도로 맞춘다.
 

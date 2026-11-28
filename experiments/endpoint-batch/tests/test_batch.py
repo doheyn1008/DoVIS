@@ -232,6 +232,44 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(completed_summary.read_bytes(), before)
             self.assertEqual(sorted(len(u["history"]) for u in final["units"]), [1, 2])
 
+    def test_orphan_worker_keeps_its_own_wall_deadline(self):
+        fixture = FixtureServer()
+        self.addCleanup(fixture.close)
+        original = fixture.server.RequestHandlerClass.do_POST
+        entered, release = threading.Event(), threading.Event()
+        def handle(request):
+            entered.set()
+            release.wait(10)
+            original(request)
+        fixture.server.RequestHandlerClass.do_POST = handle
+        fixture.server.handle_error = lambda *args: None
+        raw = http_settings(fixture).to_dict()
+        raw["batch"] = {"unit_timeout_seconds": 3, "max_attempts": 1, "retry_delay_seconds": 0}
+        with tempfile.TemporaryDirectory() as temp:
+            config, directory = Path(temp) / "config.json", Path(temp) / "batch"
+            config.write_text(json.dumps(raw))
+            parent = subprocess.Popen(cli(config, directory), cwd=ROOT,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                self.assertTrue(entered.wait(10))
+                parent.kill()
+                parent.wait(timeout=5)
+                wait_until(lambda: bool(list(directory.rglob("outcome.json"))), seconds=8)
+                unit_directory = next((directory / "units").iterdir())
+                def unlocked():
+                    with FileLock(unit_directory / ".unit.lock") as lock:
+                        return lock.held
+                wait_until(unlocked)
+                final, _ = run_batch(Settings.from_dict(raw), directory)
+                self.assertEqual(final["counts"]["timed_out"], 1)
+                self.assertEqual(len(final["units"][0]["history"]), 1)
+                self.assertEqual(final["units"][0]["history"][0]["error_kind"], "timeout")
+            finally:
+                release.set()
+                if parent.poll() is None:
+                    parent.kill()
+                    parent.wait()
+
 
 class PlanningTests(unittest.TestCase):
     def test_language_pair_repeat_ids_are_stable_and_unique(self):

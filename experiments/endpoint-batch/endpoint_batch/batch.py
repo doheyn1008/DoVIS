@@ -170,15 +170,18 @@ def supervise(settings, directory, task, state, slot, lock, options, stop):
             break
         number = len(state["history"]) + 1
         attempt_directory = unit_directory / f"attempt-{number:04d}"
-        attempt_directory.mkdir(exist_ok=False)
         context = {**task, "attempt": number}
         unit_settings = settings.for_pair(task["languages"], task["seed"])
-        atomic_json(attempt_directory / "spec.json", {"settings": unit_settings.to_dict(), "context": context})
+        specification = {"settings": unit_settings.to_dict(), "context": context}
         entry = {"attempt": number, "directory": attempt_directory.name, "status": "running", "started_at": now(),
                  "owner_pid": os.getpid(), "host": socket.gethostname()}
         state["history"].append(entry)
         state["status"] = "running"
+        # Persist ownership before creating the directory: a crash in setup must
+        # not leave an unrecorded attempt that blocks every later mkdir.
         save_state(unit_directory, state)
+        attempt_directory.mkdir(exist_ok=False)
+        atomic_json(attempt_directory / "spec.json", specification)
         started = time.monotonic()
         with (attempt_directory / "stdout.log").open("w") as stdout, (attempt_directory / "stderr.log").open("w") as stderr:
             child = subprocess.Popen([sys.executable, "-m", "endpoint_batch.worker", str(attempt_directory)],

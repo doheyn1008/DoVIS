@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 import endpoint_batch
 from endpoint_batch.batch import Options, plan, run_batch, status
@@ -42,6 +43,31 @@ def wait_until(predicate, seconds=10):
 
 @unittest.skipUnless(os.name == "posix", "Batch coordination requires POSIX flock")
 class BatchTests(unittest.TestCase):
+    def test_setup_interruption_has_a_durable_attempt_and_resumes_without_collision(self):
+        import endpoint_batch.batch as batch_module
+        for boundary in ("mkdir", "spec_write"):
+            with self.subTest(boundary=boundary), tempfile.TemporaryDirectory() as temp:
+                settings = batch_settings(1)
+                original_mkdir = Path.mkdir
+                original_write = batch_module.atomic_json
+                def make(path, *args, **kwargs):
+                    if boundary == "mkdir" and path.name == "attempt-0001":
+                        raise OSError("injected setup interruption")
+                    return original_mkdir(path, *args, **kwargs)
+                def write(path, value):
+                    if boundary == "spec_write" and path.name == "spec.json":
+                        raise OSError("injected setup interruption")
+                    return original_write(path, value)
+                with patch.object(Path, "mkdir", make), patch.object(batch_module, "atomic_json", write):
+                    with self.assertRaisesRegex(OSError, "injected setup interruption"):
+                        run_batch(settings, temp)
+                partial = status(temp)["units"][0]
+                self.assertEqual(partial["status"], "running")
+                self.assertEqual(len(partial["history"]), 1)
+                resumed, _ = run_batch(settings, temp)
+                self.assertTrue(resumed["all_completed"])
+                self.assertEqual([h["status"] for h in resumed["units"][0]["history"]], ["interrupted", "completed"])
+
     def test_unit_limit_resume_and_completed_results_are_unchanged(self):
         settings = batch_settings(2)
         with tempfile.TemporaryDirectory() as temp:

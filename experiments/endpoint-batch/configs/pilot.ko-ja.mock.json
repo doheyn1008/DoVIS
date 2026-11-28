@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "experiment": {
+    "seed": 7, "scene_split_seed": 7, "dialogue_seed": 7, "evaluation_seed": 7,
+    "max_exchanges": 2, "eval_every": 1, "eval_items": 4,
+    "max_requests": 36, "stop_on_threshold": false, "allow_remote": false,
+    "temperature": 0.0, "max_tokens": 128, "context_exchanges": 24, "holdout_fraction": 0.25,
+    "agents": [{"name": "A", "language": "ko"}, {"name": "B", "language": "ja"}]
+  },
+  "endpoints": {
+    "chat_a": {"backend": "mock", "model": "offline-pilot-fixture", "seed_supported": false},
+    "chat_b": {"backend": "mock", "model": "offline-pilot-fixture", "seed_supported": false}
+  },
+  "routes": {
+    "A": {"dialogue": "chat_a", "evaluation": "chat_a"},
+    "B": {"dialogue": "chat_b", "evaluation": "chat_b"}
+  },
+  "batch": {
+    "languages": ["ko", "ja"], "repeats": 1, "seeds": [7], "max_concurrency": 1,
+    "max_attempts": 2, "unit_timeout_seconds": 600, "retry_delay_seconds": 1
+  }
+}

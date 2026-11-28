@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "kind": "endpoint-first-gpu-pilot-v1",
+  "status": "prepared_waiting_for_server",
+  "actual_model_executed": false,
+  "gpu_compatibility_verified": false,
+  "research_qualification_granted": false,
+  "language_pair": [
+    "ko",
+    "ja"
+  ],
+  "repeats": 1,
+  "seed": 7,
+  "exchanges": 2,
+  "evaluation_exchanges": [
+    0,
+    1,
+    2
+  ],
+  "evaluation_items_per_direction": 4,
+  "expected_direction_points": 6,
+  "max_concurrency": 1,
+  "smoke_requests": 4,
+  "requests_per_attempt_upper_bound": 36,
+  "max_attempts": 2,
+  "smoke_plus_all_attempts_request_upper_bound": 76,
+  "per_attempt_wall_timeout_seconds": 600,
+  "seed_support_confirmed": false,
+  "deterministic_reproduction_guaranteed": false,
+  "accuracy_pass_threshold": null,
+  "unresolved": {
+    "gpu_allocation": null,
+    "usage_window": null,
+    "ssh_access": null,
+    "model_server_urls": null,
+    "model_ids_and_revisions": null,
+    "driver_engine_precision": null,
+    "image_input_support": null,
+    "result_filesystem_locking": null
+  },
+  "config_sha256": {
+    "pilot.ko-ja.example.json": "94c7651bc162ad832bd9eafa7227962f5b8f9244d047ddfdfb852f9bb56c0339",
+    "pilot.ko-ja.mock.json": "e59d520363ffa5c82a580dcc81ce28fcdb596713de43c14a9641cc101b47a397"
+  },
+  "scope": "Fixed-weight endpoint mechanism pilot; reuse original prompts and metrics; no training or language-distance claim",
+  "completion_policy": "Keep all attempts/errors; valid completion and preserved records, not accuracy gain; skip verified completed units",
+  "runtime_provenance": "Resolved endpoint identity, code commit and source/prompt hashes are recorded by the existing plan/run commands at execution time"
+}

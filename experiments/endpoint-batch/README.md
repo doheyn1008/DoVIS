@@ -2,6 +2,8 @@
 
 [배치·중단·재개 사용법](docs/batch.md)
 
+다음 실행 단계: [서버 정보 대기 중인 한·일1회 파일럿](docs/first-gpu-pilot.md)
+
 Python3.11+ 표준 라이브러리만 사용하는 CLI다. `mutual_lab`의 기존 그림 입력·언어별 프롬프트·정답 파서·이해도 계산을 재사용한다. 과거 실험의 고정42개 소스는 변경하지 않는다. 새 클라이언트와 원래 endpoint 실행기의 결과·요청 흐름을 GPU 없는 HTTP fixture로 대조한다.
 
 ```bash

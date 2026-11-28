@@ -6,7 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from mutual_lab.config import AgentConfig, ExperimentConfig
 
@@ -33,19 +33,65 @@ def load_env(path):
         os.environ.setdefault(key, value)
 
 
-def expand(value):
+SECRET_NAME = re.compile(r"(?:^|_)(?:KEY|TOKEN|PASSWORD|PASSWD|PASS|SECRET|CREDENTIALS?)(?:_|$)", re.I)
+ENV_FIELDS = {"base_url": r"(?:^|_)(?:BASE_)?URL$", "model": r"(?:^|_)MODEL(?:_ID)?$",
+              "timeout_seconds": r"(?:^|_)TIMEOUT(?:_SECONDS)?$", "declared_revision": r"(?:^|_)(?:MODEL_)?REVISION$"}
+
+
+def credential_names(value):
+    names = {name for name in os.environ if SECRET_NAME.search(name)}
     if isinstance(value, dict):
-        # A key's environment VARIABLE NAME is configuration, never its value.
-        return {k: v if k == "api_key_env" else expand(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [expand(v) for v in value]
-    if not isinstance(value, str):
-        return value
-    def resolve(match):
+        endpoints = value.get("endpoints", {})
+        if isinstance(endpoints, dict):
+            for endpoint in endpoints.values():
+                if isinstance(endpoint, dict) and isinstance(endpoint.get("api_key_env"), str):
+                    names.add(endpoint["api_key_env"])
+    return names
+
+
+def reject_secret_values(value, names):
+    secrets = {os.environ[name] for name in names if os.environ.get(name)}
+    def check(item):
+        if isinstance(item, dict):
+            for key, child in item.items():
+                check(key)
+                check(child)
+        elif isinstance(item, (list, tuple)):
+            for child in item:
+                check(child)
+        elif isinstance(item, str):
+            decoded = unquote(item)
+            require(not any(secret == item or secret == decoded or (len(secret) >= 8
+                            and (secret in item or secret in decoded)) for secret in secrets),
+                    "Sensitive environment values cannot be used in persisted configuration")
+    check(value)
+
+
+def expand(value):
+    """Only explicit, non-secret endpoint settings can read named environment values."""
+    names = credential_names(value)
+    # Reject literal aliases too, before validators can echo an invalid value.
+    reject_secret_values(value, names)
+    def walk(item, path=()):
+        if isinstance(item, dict):
+            return {k: walk(v, (*path, k)) for k, v in item.items()}
+        if isinstance(item, list):
+            return [walk(v, (*path, index)) for index, v in enumerate(item)]
+        if not isinstance(item, str) or "${" not in item:
+            return item
+        allowed = len(path) == 3 and path[0] == "endpoints" and path[2] in ENV_FIELDS
+        require(allowed, "Environment interpolation is only allowed in non-secret endpoint settings")
+        match = re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", item)
+        require(match is not None, "Use a whole-value environment reference")
         name = match.group(1)
+        require(name not in names and not SECRET_NAME.search(name)
+                and re.search(ENV_FIELDS[path[2]], name, re.I) is not None,
+                "Environment reference must name a non-secret URL, MODEL, TIMEOUT or REVISION variable")
         require(name in os.environ, "Missing environment variable: " + name)
         return os.environ[name]
-    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", resolve, value)
+    result = walk(value)
+    reject_secret_values(result, names)
+    return result
 
 
 @dataclass(frozen=True)
@@ -135,7 +181,9 @@ class Settings:
                     "base_url": endpoint.base_url if endpoint.backend == "openai" else "http://127.0.0.1:1/v1",
                     "api_key_env": endpoint.api_key_env})
             config = ExperimentConfig.from_dict({**experiment, "agents": configured})
-            return cls(config, endpoints, routes, dict(value.get("batch", {})))
+            settings = cls(config, endpoints, routes, dict(value.get("batch", {})))
+            settings.to_dict()  # Validate the complete persisted view before returning it.
+            return settings
         except (KeyError, TypeError, AttributeError, OverflowError) as exc:
             raise ValueError("Invalid endpoint configuration structure") from None
 
@@ -147,9 +195,11 @@ class Settings:
         experiment = self.experiment.to_dict()
         experiment["agents"] = [{k: getattr(a, k) for k in ("name", "language", "initialization_note")}
                                 for a in self.experiment.agents]
-        return {"schema_version": 1, "experiment": experiment,
-                "endpoints": {n: asdict(e) for n, e in self.endpoints.items()},
-                "routes": self.routes, "batch": self.batch}
+        value = {"schema_version": 1, "experiment": experiment,
+                 "endpoints": {n: asdict(e) for n, e in self.endpoints.items()},
+                 "routes": self.routes, "batch": self.batch}
+        reject_secret_values(value, credential_names(value))
+        return value
 
     def for_pair(self, languages, seed):
         agents = tuple(replace(a, language=language) for a, language in zip(self.experiment.agents, languages))

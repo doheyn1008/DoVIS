@@ -222,6 +222,53 @@ class OfflineSettingsTests(unittest.TestCase):
             changed["endpoints"]["evaluate"][key] = value
             self.assertTrue(Settings.from_dict(changed).external_evaluator)
 
+    def test_credential_environment_references_are_rejected_without_echoing_values(self):
+        marker = "private-env-marker-do-not-persist"
+        with patch.dict(os.environ, {"API_TOKEN": marker, "UNUSUAL_AUTH_VALUE": marker}, clear=True):
+            for variable in ("API_TOKEN", "UNUSUAL_AUTH_VALUE"):
+                raw = mock_settings().to_dict()
+                raw["endpoints"]["fixture"] = {"model": "${" + variable + "}",
+                    "base_url": "http://127.0.0.1:8001/v1", "api_key_env": "UNUSUAL_AUTH_VALUE"}
+                with self.subTest(variable=variable), self.assertRaises(ValueError) as caught:
+                    Settings.from_dict(raw)
+                self.assertNotIn(marker, str(caught.exception))
+
+    def test_interpolation_is_limited_to_typed_non_secret_endpoint_fields(self):
+        with patch.dict(os.environ, {"MODEL_ID": "safe-model", "HOME": "/private/home", "SECRET_TIMEOUT": "120"}, clear=True):
+            cases = []
+            raw = mock_settings().to_dict()
+            raw["experiment"]["agents"][0]["initialization_note"] = "${MODEL_ID}"
+            cases.append(raw)
+            for field, value in (("model", "${HOME}"), ("model", "prefix-${MODEL_ID}"),
+                                 ("timeout_seconds", "${SECRET_TIMEOUT}")):
+                raw = mock_settings().to_dict()
+                raw["endpoints"]["fixture"][field] = value
+                cases.append(raw)
+            for raw in cases:
+                with self.subTest(raw=raw), self.assertRaises(ValueError):
+                    Settings.from_dict(raw)
+
+    def test_literal_secret_aliases_and_late_environment_changes_fail_before_output(self):
+        marker = "private-env-marker-do-not-persist"
+        with patch.dict(os.environ, {}, clear=True), tempfile.TemporaryDirectory() as temp:
+            raw = mock_settings().to_dict()
+            raw["endpoints"]["fixture"] = {"model": marker, "base_url": "http://127.0.0.1:8001/v1",
+                                            "api_key_env": "UNUSUAL_AUTH_VALUE"}
+            settings = Settings.from_dict(raw)
+            os.environ["UNUSUAL_AUTH_VALUE"] = marker
+            output = Path(temp) / "must-not-exist"
+            with self.assertRaisesRegex(ValueError, "Sensitive environment") as caught:
+                run_experiment(settings, output)
+            self.assertNotIn(marker, str(caught.exception))
+            self.assertFalse(output.exists())
+            for field, value in (("model", marker), ("model", "prefix-" + marker),
+                                 ("base_url", "http://127.0.0.1:8001/" + marker.replace("p", "%70"))):
+                candidate = copy.deepcopy(raw)
+                candidate["endpoints"]["fixture"]["model"] = "safe-model"
+                candidate["endpoints"]["fixture"][field] = value
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Sensitive environment"):
+                    Settings.from_dict(candidate)
+
 
 if __name__ == "__main__":
     unittest.main()

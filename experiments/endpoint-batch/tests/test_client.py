@@ -269,6 +269,41 @@ class OfflineSettingsTests(unittest.TestCase):
                 with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Sensitive environment"):
                     Settings.from_dict(candidate)
 
+    def test_docker_auth_config_aliases_are_rejected_but_non_secret_revision_persists(self):
+        credential = json.dumps({"auths": {"registry.example": {"auth": "synthetic-registry-credential"}}})
+        with patch.dict(os.environ, {"DOCKER_AUTH_CONFIG": credential, "ENDPOINT_REVISION": credential}, clear=True):
+            for revision in ("${ENDPOINT_REVISION}", credential):
+                raw = mock_settings().to_dict()
+                raw["endpoints"]["fixture"]["declared_revision"] = revision
+                with self.subTest(revision_source=revision == credential), self.assertRaisesRegex(ValueError, "Sensitive environment") as caught:
+                    Settings.from_dict(raw)
+                self.assertNotIn(credential, str(caught.exception))
+            os.environ["ENDPOINT_REVISION"] = "non-secret-weights-r1"
+            raw = mock_settings().to_dict()
+            raw["endpoints"]["fixture"]["declared_revision"] = "${ENDPOINT_REVISION}"
+            settings = Settings.from_dict(raw)
+            with tempfile.TemporaryDirectory() as temp:
+                path = run_experiment(settings, temp)
+                saved = json.loads((path / "runtime.json").read_text())
+                self.assertEqual(saved["settings"]["endpoints"]["fixture"]["declared_revision"], "non-secret-weights-r1")
+                self.assertNotIn(credential, "".join(p.read_text() for p in path.iterdir() if p.is_file()))
+
+    def test_short_credentials_are_blocked_at_boundaries_and_url_segments(self):
+        short = "a7B9x2"
+        with patch.dict(os.environ, {"SHORT_API_KEY": short}, clear=True):
+            for suffix in ("/v1/" + short, "/v1/%61%37%42%39%78%32", "/v1/" + short + "/next"):
+                raw = mock_settings().to_dict()
+                raw["endpoints"]["fixture"] = {"model": "safe-model", "base_url": "http://127.0.0.1:8001" + suffix,
+                                                "api_key_env": "SHORT_API_KEY"}
+                with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "Sensitive environment"):
+                    Settings.from_dict(raw)
+            for suffix in ("/v1/unrelated", "/v1/" + short + "unrelated"):
+                raw = mock_settings().to_dict()
+                raw["endpoints"]["fixture"] = {"model": "safe-model", "base_url": "http://127.0.0.1:8001" + suffix,
+                                                "api_key_env": "SHORT_API_KEY"}
+                self.assertEqual(Settings.from_dict(raw).to_dict()["endpoints"]["fixture"]["base_url"],
+                                 "http://127.0.0.1:8001" + suffix)
+
 
 if __name__ == "__main__":
     unittest.main()

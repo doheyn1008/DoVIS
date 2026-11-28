@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "experiment": {
+    "seed": 7, "max_exchanges": 2, "eval_every": 1, "eval_items": 4,
+    "max_requests": 100, "stop_on_threshold": false,
+    "agents": [{"name": "A", "language": "ko"}, {"name": "B", "language": "ja"}]
+  },
+  "endpoints": {"fixture": {"backend": "mock", "model": "offline-fixture"}},
+  "routes": {
+    "A": {"dialogue": "fixture", "evaluation": "fixture"},
+    "B": {"dialogue": "fixture", "evaluation": "fixture"}
+  }
+}

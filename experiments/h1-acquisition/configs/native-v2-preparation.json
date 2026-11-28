@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "h1-native-five-color-partition-v2-preparation",
+  "preparation_only": true,
+  "candidate_version": "h1-finite-scene-v1",
+  "claim": {
+    "colors": ["red", "blue", "green", "yellow", "purple"],
+    "shapes": ["circle", "square", "triangle"],
+    "relations": ["left_of", "above"]
+  },
+  "data_seed": 129003,
+  "max_split_attempts": 10000,
+  "pair_counts": {"train": 40, "dev": 15, "native": 28},
+  "minimum_partners": {"train": 4, "dev": 1, "native": 2},
+  "contrast_min_anchors": 8,
+  "contrast_min_pairs": 2,
+  "native_only_counterfactuals": true,
+  "languages": ["ko", "ja", "en", "es"],
+  "fresh_seed_pairs": [[129007, 129009], [129017, 129019], [129027, 129029]],
+  "fixed_final_step": 9600,
+  "all_six_raw_accuracy_min": 0.9,
+  "reuse_existing_checkpoints": false,
+  "reuse_existing_prior": false,
+  "prior_seed": 129001,
+  "formal_l2_authorized": false,
+  "prior_policy": "Fresh image-only prior fitted to exactly the 160 new training PNGs; no dev/native or old protected PNGs. The old 220-image prior is inadmissible because it overlaps the new native partition.",
+  "training_policy": "Preparation only. A later implementation and execution request must freeze fresh language weights, optimizers, RNG, image prior budget, caption streams, equal 9600-step budget, resource limits, raw records, exact resume and evaluator immutability before training. No per-language or per-seed retries/replacements or best-checkpoint selection.",
+  "metric_policy": "At the same final9600 checkpoint, all12 cells must meet all six raw90% thresholds: four-template four-choice comprehension, valid EOS/UTF8/special-token-free exact-template greedy generation, and native-only role/color/shape/binding binary probes with >=8 anchors and >=2 pairs each. Retain malformed/failed items in scheduled denominators; report generation color/shape/role diagnostics separately. No normalization or synonym expansion after results.",
+  "history_policy": "Repartition only the historical83 development pairs; keep all old22 protected pairs untouched. All28 proposed native pairs were previously in candidate development. This is a fresh-weight validation split, not a historically untouched semantic holdout, and cannot by itself support a confirmatory language-distance claim."
+}

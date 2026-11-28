@@ -1,0 +1,41 @@
+name: H1 score-free native preparation
+
+on:
+  pull_request:
+    paths: ['experiments/h1-acquisition/**', 'experiments/mutual-understanding/**', '.github/workflows/h1-native-preflight.yml']
+  push:
+    branches: [main]
+    paths: ['experiments/h1-acquisition/**', 'experiments/mutual-understanding/**', '.github/workflows/h1-native-preflight.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    defaults:
+      run:
+        working-directory: experiments/h1-acquisition
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Check native coverage boundaries without neural dependencies
+        run: python -m unittest discover -s tests -p test_native_preflight.py -v
+      - name: Reproduce preserved score-free manifests exactly
+        run: >-
+          python native_preflight.py
+          --output "$RUNNER_TEMP/native-preflight"
+          --check-against results/2026-11-28-native-preparation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h1-native-preparation-py${{ matrix.python-version }}
+          path: ${{ runner.temp }}/native-preflight/
+      # No training, native PNG rendering, score lookup or model admission.

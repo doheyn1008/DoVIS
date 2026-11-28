@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "experiment": {
+    "seed": 7, "max_exchanges": 1, "eval_every": 1, "eval_items": 4,
+    "max_requests": 100, "stop_on_threshold": false,
+    "agents": [{"name": "A", "language": "ko"}, {"name": "B", "language": "ja"}]
+  },
+  "endpoints": {"fixture": {"backend": "mock", "model": "offline-fixture"}},
+  "routes": {
+    "A": {"dialogue": "fixture", "evaluation": "fixture"},
+    "B": {"dialogue": "fixture", "evaluation": "fixture"}
+  },
+  "batch": {
+    "languages": ["ko", "ja", "en"], "repeats": 2, "seeds": [7, 11],
+    "max_concurrency": 1, "max_attempts": 2,
+    "unit_timeout_seconds": 120, "retry_delay_seconds": 0.5
+  }
+}

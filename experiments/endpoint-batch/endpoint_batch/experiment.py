@@ -40,11 +40,12 @@ class RunFailure(ExperimentFailed):
 
 
 def prepare(settings, output, context, smoke_only=False):
+    safe_settings = settings.to_dict()  # Refuse secret aliases before RunStore writes any files.
     config = settings.experiment.validate()
     if (4 if smoke_only else config.request_upper_bound()) > config.max_requests:
         raise ValueError("Experiment exceeds the explicit request budget")
     store = RunStore(output, config)
-    write_json(store.path / "runtime.json", {"settings": settings.to_dict(), "context": context,
+    write_json(store.path / "runtime.json", {"settings": safe_settings, "context": context,
                                            "provenance": provenance()})
     transport = RoutedTransport(settings, store.event)
     agents = [EndpointAgent(a, config, transport) for a in config.agents]

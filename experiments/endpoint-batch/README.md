@@ -131,3 +131,16 @@ python3 -m endpoint_batch batch configs/batch.endpoint.example.json --env-file .
 5. OpenAI 호환 **이미지 입력**·실제 모델 ID/체크포인트 revision·인증 방식·seed 지원·서버 자체 동시 요청 상한.
 
 확정 전에도 mock 검사·CLI·결과 기록·동일 호스트 잠금·재개 검증은 사용할 수 있다. 실제 GPU 성능·호환성, 실제 모델 연결, 서버 도구의 설치와 운영은 검증하지 않았다.
+
+## 환경변수 치환의 허용 범위
+
+치환은 endpoint의 아래 네 필드에서 **전체 값이 `${VAR}`인 경우**만 허용한다. 프롬프트 메모·실험/배치 설정·route·임의의 문자열에는 환경변수를 삽입하지 않는다.
+
+| endpoint 필드 | 비밀이 아닌 변수 이름 예시 |
+|---|---|
+| base_url | CHAT_A_URL, SERVER_BASE_URL |
+| model | CHAT_A_MODEL, MODEL_ID |
+| timeout_seconds | CHAT_TIMEOUT, EVAL_TIMEOUT_SECONDS |
+| declared_revision | MODEL_REVISION |
+
+`api_key_env`는 치환하지 않고 변수 이름으로만 다룬다. 그 이름으로 선언한 자격 증명과 일반적인 KEY/TOKEN/PASSWORD/SECRET 계열 변수는 일반 설정의 치환 대상으로 사용할 수 없다. 알려진 키 값이 literal이나 다른 변수의 별칭으로 일반 설정에 들어가는 경우도 결과 디렉터리/manifest를 만들기 전에 거부한다. 설정을 만든 뒤 키 환경변수가 바뀌어도 저장 직전에 다시 확인한다. 일반 설정용 변수에는 비밀 값을 넣지 않는다. 오류 메시지에 거부된 값을 출력하지 않으며, 안전하지 않은 값을 가짜 모델 ID로 바꾸어 실행하지도 않는다.

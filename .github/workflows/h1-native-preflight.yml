@@ -2,10 +2,10 @@ name: H1 score-free native preparation
 
 on:
   pull_request:
-    paths: ['experiments/h1-acquisition/**', '.github/workflows/h1-native-preflight.yml']
+    paths: ['experiments/h1-acquisition/**', 'experiments/mutual-understanding/**', '.github/workflows/h1-native-preflight.yml']
   push:
     branches: [main]
-    paths: ['experiments/h1-acquisition/**', '.github/workflows/h1-native-preflight.yml']
+    paths: ['experiments/h1-acquisition/**', 'experiments/mutual-understanding/**', '.github/workflows/h1-native-preflight.yml']
   workflow_dispatch:
 
 permissions:

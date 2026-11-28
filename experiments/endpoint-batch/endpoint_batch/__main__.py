@@ -25,8 +25,14 @@ def main(argv=None):
             command.add_argument("--limit", type=int)
     status_command = commands.add_parser("status")
     status_command.add_argument("--directory", required=True)
+    doctor_command = commands.add_parser("doctor")
+    doctor_command.add_argument("--directory", required=True, help="Test the intended result filesystem")
     args = parser.parse_args(argv)
     try:
+        if args.command == "doctor":
+            from .preflight import doctor
+            print(json.dumps(doctor(args.directory), indent=2))
+            return 0
         if args.command == "status":
             from .batch import status
             print(json.dumps(status(args.directory), indent=2))

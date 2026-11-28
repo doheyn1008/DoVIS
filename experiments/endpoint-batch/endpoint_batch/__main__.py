@@ -16,12 +16,37 @@ def main(argv=None):
         command.add_argument("--env-file")
         if name != "validate":
             command.add_argument("--output", default="runs/" + name)
+    for name in ("plan", "batch"):
+        command = commands.add_parser(name)
+        command.add_argument("config")
+        command.add_argument("--env-file")
+        if name == "batch":
+            command.add_argument("--directory", required=True)
+            command.add_argument("--limit", type=int)
+    status_command = commands.add_parser("status")
+    status_command.add_argument("--directory", required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "status":
+            from .batch import status
+            print(json.dumps(status(args.directory), indent=2))
+            return 0
         if args.env_file:
             load_env(args.env_file)
         settings = Settings.load(args.config)
+        if args.command in {"plan", "batch"}:
+            from .batch import plan, run_batch
+            if args.command == "plan":
+                print(json.dumps(plan(settings), indent=2))
+                return 0
+            result, interrupted = run_batch(settings, args.directory, args.limit)
+            print(json.dumps(result, indent=2))
+            return 130 if interrupted else 0 if result["all_completed"] else 1 if any(
+                result["counts"][k] for k in ("failed", "timed_out", "interrupted")) else 2
         if args.command == "validate":
+            if settings.batch:
+                from .batch import Options
+                Options.load(settings)
             print(json.dumps({"mode": "endpoint", "request_upper_bound": settings.experiment.request_upper_bound(),
                 "request_limit": settings.experiment.max_requests, "routes": settings.routes,
                 "external_evaluator": settings.external_evaluator,

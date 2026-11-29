@@ -1,5 +1,6 @@
 """Disposable training-only workload; never reports language ability."""
 import random
+import math
 
 
 def benchmark(backend, config, path, *, language="ko", warmup=2, steps=10,
@@ -26,7 +27,10 @@ def benchmark(backend, config, path, *, language="ko", warmup=2, steps=10,
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1)
         optimizer.step()
-        return float(loss.detach())  # Matches native training's scalar transfer.
+        value = float(loss.detach())  # Matches native training's scalar transfer.
+        if not math.isfinite(value):
+            raise FloatingPointError("Benchmark loss is nonfinite")
+        return value
 
     for batch in batches[:warmup]:
         update(batch)

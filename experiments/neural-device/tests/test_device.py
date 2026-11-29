@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
 from device_lab import LAB
@@ -37,6 +38,16 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(replacement(), 14)
         self.assertEqual(original(), 2)
         self.assertIs(original.__code__, replacement.__code__)
+
+    def test_late_cuda_workspace_configuration_is_rejected(self):
+        torch = Mock()
+        torch.cuda.is_initialized.return_value = True
+        with patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True), \
+             patch("device_lab.runtime.importlib.import_module", return_value=torch):
+            with self.assertRaisesRegex(ValueError, "fresh process"):
+                Runtime("cuda", allocated_gpu=True).configure()
+            self.assertNotIn("CUBLAS_WORKSPACE_CONFIG", os.environ)
+            torch.cuda.is_available.assert_not_called()
 
     def test_all_42_frozen_sources_are_unchanged(self):
         manifest = LAB.parent / "h1-acquisition/configs/frozen-core-source-sha256.json"
@@ -75,8 +86,33 @@ class PolicyTests(unittest.TestCase):
                     raise error
                 self.assertEqual(json.loads(path.read_text())["status"], status)
 
+    def test_setup_synchronization_failure_is_saved(self):
+        runtime = self.fake_runtime()
+        runtime.torch.cuda.synchronize.side_effect = RuntimeError("injected sync failure")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            with self.assertRaisesRegex(RuntimeError, "sync failure"), runtime.measure(path):
+                self.fail("Workload must not start")
+            self.assertEqual(json.loads(path.read_text())["status"], "failed")
+
 
 NEURAL = all(importlib.util.find_spec(m) for m in ("torch", "numpy", "PIL"))
+
+
+@contextmanager
+def cpu_reference_rng():
+    """The old CPU constructor forks every CUDA RNG by default.
+
+    Exclude unused GPU RNGs in reference-only calls so CPU parity tests cannot
+    initialize an unallocated GPU on a host with a CUDA-enabled torch wheel.
+    CPU RNG preservation, initialization and all numerical operations are intact.
+    """
+    import torch
+    original = torch.random.fork_rng
+    def cpu_only(*args, **kwargs):
+        return original(*args, **{**kwargs, "devices": []})
+    with patch.object(torch.random, "fork_rng", cpu_only):
+        yield
 
 
 @unittest.skipUnless(NEURAL, "optional real neural dependencies")
@@ -106,8 +142,9 @@ class CPUIntegrationTests(unittest.TestCase):
 
     def test_cpu_training_matches_original_weights_and_provenance(self):
         from mutual_lab.neural import train_native, load_checkpoint, digest
-        path = train_native(self.config, "ko", self.root / "original.pt",
-                            initialization_seed=7, native_training_seed=11)
+        with cpu_reference_rng():
+            path = train_native(self.config, "ko", self.root / "original.pt",
+                                initialization_seed=7, native_training_seed=11)
         original = load_checkpoint(path)
         device = load_checkpoint(self.root / "ko.pt")
         self.assertEqual(digest(original), digest({k: v for k, v in device.items() if k != "device_execution"}))
@@ -117,7 +154,8 @@ class CPUIntegrationTests(unittest.TestCase):
         from device_lab.backend import Backend
         import torch
         with patch.object(torch.cuda, "init", side_effect=AssertionError("CUDA initialized")), \
-             patch.object(torch.cuda, "get_rng_state", side_effect=AssertionError("CUDA RNG read")):
+             patch.object(torch.cuda, "get_rng_state", side_effect=AssertionError("CUDA RNG read")), \
+             patch.object(torch.cuda, "device_count", side_effect=AssertionError("CUDA queried")):
             backend = Backend(Runtime())
             backend.Model(self.config.model_profile, 7)
 
@@ -125,7 +163,8 @@ class CPUIntegrationTests(unittest.TestCase):
         from mutual_lab.neural import NeuralAgent, digest
         from mutual_lab.agents import observe_persistent
         from mutual_lab.world import make_research_dataset, native_captions
-        original = NeuralAgent(self.config.agents[0], self.config)
+        with cpu_reference_rng():
+            original = NeuralAgent(self.config.agents[0], self.config)
         agent = self.backend.Agent(self.config.agents[0], self.config)
         scene = make_research_dataset(self.config).train[0]
         producer = digest(agent.model.producer.state_dict())
@@ -134,7 +173,8 @@ class CPUIntegrationTests(unittest.TestCase):
         self.assertEqual(original.state_digest(), agent.state_digest())
         self.assertEqual(producer, digest(agent.model.producer.state_dict()))
         agent.save(self.root / "learning.pt")
-        restored = NeuralAgent.restore(self.root / "learning.pt", self.config.agents[0], self.config)
+        with cpu_reference_rng():
+            restored = NeuralAgent.restore(self.root / "learning.pt", self.config.agents[0], self.config)
         self.assertEqual(restored.state_digest(), agent.state_digest())
 
     def test_interruption_resume_matches_uninterrupted_protocol(self):

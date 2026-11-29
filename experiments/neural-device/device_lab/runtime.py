@@ -48,15 +48,19 @@ class Runtime:
             return
         validate_device(self.requested, self.allocated_gpu)
         # Must precede CUDA initialization. Do not silently weaken determinism.
+        workspace = os.environ.get("CUBLAS_WORKSPACE_CONFIG")
         if self.requested != "cpu":
-            os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
-            if os.environ["CUBLAS_WORKSPACE_CONFIG"] not in {":4096:8", ":16:8"}:
+            if workspace is not None and workspace not in {":4096:8", ":16:8"}:
                 raise ValueError("Use deterministic CUBLAS_WORKSPACE_CONFIG=:4096:8 or :16:8")
         try:
             self.torch = importlib.import_module("torch")
         except ImportError as exc:
             raise ImportError("Install the neural dependencies; see experiments/neural-device/README.md") from exc
         torch = self.torch
+        if self.requested != "cpu":
+            if torch.cuda.is_initialized() and workspace is None:
+                raise ValueError("CUDA was initialized before CUBLAS_WORKSPACE_CONFIG; start a fresh process")
+            os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
         torch.set_num_threads(1)  # Matches frozen configure_cpu(), including GPU host work.
         torch.use_deterministic_algorithms(True)
         if torch.get_default_dtype() != torch.float32:
@@ -115,12 +119,14 @@ class Runtime:
     def measure(self, path):
         report = {"status": "starting", "execution": self.describe()}
         write_report(path, report)
-        self.synchronize()
-        if self.device.type == "cuda":
-            self.torch.cuda.reset_peak_memory_stats(self.device)
         start, cpu_start = time.perf_counter(), time.process_time()
         try:
+            self.synchronize()
+            if self.device.type == "cuda":
+                self.torch.cuda.reset_peak_memory_stats(self.device)
             report["status"] = "running"
+            write_report(path, report)
+            start, cpu_start = time.perf_counter(), time.process_time()
             yield report
             self.synchronize()  # CUDA launches are asynchronous.
             report["status"] = "completed"

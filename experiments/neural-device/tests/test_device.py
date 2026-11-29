@@ -1,0 +1,221 @@
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from device_lab import LAB
+from device_lab.backend import bind
+from device_lab.runtime import Runtime, validate_device
+
+
+class PolicyTests(unittest.TestCase):
+    def test_explicit_cpu_default_and_allocation_local_cuda(self):
+        self.assertEqual(Runtime().requested, "cpu")
+        for value in ("cuda", "cuda:0", "cuda:1"):
+            self.assertEqual(validate_device(value, True, {"CUDA_VISIBLE_DEVICES": "GPU-uuid"}), value)
+        for value in ("auto", "mps", "cuda:-1", "cuda:0,1", "CPU", None):
+            with self.assertRaises(ValueError):
+                validate_device(value)
+
+    def test_reject_cuda_before_any_torch_import(self):
+        with patch("device_lab.runtime.importlib.import_module") as importing:
+            for acknowledge, env in ((False, {"CUDA_VISIBLE_DEVICES": "0"}), (True, {}),
+                                     (True, {"CUDA_VISIBLE_DEVICES": "-1"})):
+                with patch.dict(os.environ, env, clear=True), self.assertRaises(ValueError):
+                    Runtime("cuda", allocated_gpu=acknowledge)
+            importing.assert_not_called()
+
+    def test_private_binding_leaves_original_globals_unchanged(self):
+        def original(*, scale=2):
+            return len([1]) * scale
+        replacement = bind(original, len=lambda _: 7)
+        self.assertEqual(replacement(), 14)
+        self.assertEqual(original(), 2)
+        self.assertIs(original.__code__, replacement.__code__)
+
+    def test_all_42_frozen_sources_are_unchanged(self):
+        manifest = LAB.parent / "h1-acquisition/configs/frozen-core-source-sha256.json"
+        expected = json.loads(manifest.read_text())["files"]
+        actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (LAB / "mutual_lab").glob("*.py")}
+        self.assertEqual(len(actual), 42)
+        self.assertEqual(actual, expected)
+
+    def fake_runtime(self):
+        runtime = Runtime()
+        runtime.device = SimpleNamespace(type="cuda")
+        runtime.torch = Mock()
+        runtime.torch.cuda.max_memory_allocated.return_value = 123
+        runtime.torch.cuda.max_memory_reserved.return_value = 456
+        runtime.describe = Mock(return_value={"selected_device": "cuda:0"})
+        return runtime
+
+    def test_measurement_synchronizes_and_records_memory(self):
+        runtime = self.fake_runtime()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            with runtime.measure(path):
+                self.assertEqual(runtime.torch.cuda.synchronize.call_count, 1)
+            report = json.loads(path.read_text())
+        self.assertEqual(runtime.torch.cuda.synchronize.call_count, 2)
+        runtime.torch.cuda.reset_peak_memory_stats.assert_called_once()
+        self.assertEqual(report["status"], "completed")
+        self.assertEqual(report["peak_allocated_bytes"], 123)
+        self.assertGreaterEqual(report["wall_seconds"], 0)
+
+    def test_failed_and_cancelled_measurements_are_not_completed(self):
+        for error, status in ((RuntimeError("injected"), "failed"), (KeyboardInterrupt(), "cancelled")):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "report.json"
+                with self.assertRaises(type(error)), self.fake_runtime().measure(path):
+                    raise error
+                self.assertEqual(json.loads(path.read_text())["status"], status)
+
+
+NEURAL = all(importlib.util.find_spec(m) for m in ("torch", "numpy", "PIL"))
+
+
+@unittest.skipUnless(NEURAL, "optional real neural dependencies")
+class CPUIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from dataclasses import replace
+        from mutual_lab.config import AgentConfig, ExperimentConfig
+        from mutual_lab.profiles import ModelProfile, NativeTrainingProfile, EvaluationProfile
+        from device_lab.backend import Backend
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.temp.name)
+        cls.backend = Backend(Runtime())
+        cls.config = ExperimentConfig(schema_version=2, max_exchanges=2, eval_every=1, eval_items=4,
+            stop_on_threshold=False, model_profile=ModelProfile("device-test", embedding_dim=8, hidden_dim=16,
+                max_sequence_length=128), native_training_profile=NativeTrainingProfile(steps=2, batch_size=2),
+            evaluation_profile=EvaluationProfile(pretest_items=4, final_items=4, native_items=4))
+        for lang in ("ko", "ja"):
+            cls.backend.train_native(cls.config, lang, cls.root / f"{lang}.pt",
+                                     initialization_seed=7, native_training_seed=11)
+        cls.config = replace(cls.config, agents=tuple(AgentConfig(name, lang, "neural",
+            native_checkpoint=str(cls.root / f"{lang}.pt")) for name, lang in (("A", "ko"), ("B", "ja"))))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def test_cpu_training_matches_original_weights_and_provenance(self):
+        from mutual_lab.neural import train_native, load_checkpoint, digest
+        path = train_native(self.config, "ko", self.root / "original.pt",
+                            initialization_seed=7, native_training_seed=11)
+        original = load_checkpoint(path)
+        device = load_checkpoint(self.root / "ko.pt")
+        self.assertEqual(digest(original), digest({k: v for k, v in device.items() if k != "device_execution"}))
+        self.assertEqual(device["device_execution"]["selected_device"], "cpu")
+
+    def test_cpu_path_never_initializes_cuda(self):
+        from device_lab.backend import Backend
+        import torch
+        with patch.object(torch.cuda, "init", side_effect=AssertionError("CUDA initialized")), \
+             patch.object(torch.cuda, "get_rng_state", side_effect=AssertionError("CUDA RNG read")):
+            backend = Backend(Runtime())
+            backend.Model(self.config.model_profile, 7)
+
+    def test_same_observation_keeps_cpu_parity_and_producer_frozen(self):
+        from mutual_lab.neural import NeuralAgent, digest
+        from mutual_lab.agents import observe_persistent
+        from mutual_lab.world import make_research_dataset, native_captions
+        original = NeuralAgent(self.config.agents[0], self.config)
+        agent = self.backend.Agent(self.config.agents[0], self.config)
+        scene = make_research_dataset(self.config).train[0]
+        producer = digest(agent.model.producer.state_dict())
+        for instance in (original, agent):
+            observe_persistent(instance, scene, native_captions(scene, "ja")[0])
+        self.assertEqual(original.state_digest(), agent.state_digest())
+        self.assertEqual(producer, digest(agent.model.producer.state_dict()))
+        agent.save(self.root / "learning.pt")
+        restored = NeuralAgent.restore(self.root / "learning.pt", self.config.agents[0], self.config)
+        self.assertEqual(restored.state_digest(), agent.state_digest())
+
+    def test_interruption_resume_matches_uninterrupted_protocol(self):
+        from mutual_lab.runner import ExperimentFailed
+        full = self.backend.run(self.config, self.root / "full")
+        def stop(event):
+            if event.get("exchange") == 1:
+                raise KeyboardInterrupt()
+        with self.assertRaises(ExperimentFailed):
+            self.backend.run(self.config, self.root / "interrupted", progress=stop)
+        interrupted = next((self.root / "interrupted").iterdir())
+        self.assertEqual(json.loads((interrupted / "performance.json").read_text())["status"], "cancelled")
+        self.assertEqual(json.loads((interrupted / "summary.json").read_text())["status"], "cancelled")
+        resumed = self.backend.run(self.config, self.root / "resumed", resume_from=interrupted)
+        a = json.loads((full / "learning_checkpoint.json").read_text())
+        b = json.loads((resumed / "learning_checkpoint.json").read_text())
+        self.assertEqual(a["state_sha256"], b["state_sha256"])
+        self.assertEqual(a["points"], b["points"])
+        self.assertEqual(json.loads((resumed / "performance.json").read_text())["status"], "completed")
+
+    def test_changed_resume_device_requires_explicit_opt_in(self):
+        from mutual_lab.storage import write_json
+        with tempfile.TemporaryDirectory() as tmp:
+            write_json(Path(tmp) / "device_execution.json", {"selected_device": "cuda:0"})
+            with self.assertRaisesRegex(ValueError, "allow-device-change"):
+                self.backend.run(self.config, self.root / "reject-resume", resume_from=tmp)
+
+    def test_benchmark_records_workload_and_throughput_without_checkpoint(self):
+        from device_lab.benchmark import benchmark
+        path = self.root / "benchmark.json"
+        report = benchmark(self.backend, self.config, path, warmup=1, steps=2)
+        self.assertEqual(report["status"], "completed")
+        self.assertTrue(report["excluded_from_research"])
+        self.assertGreater(report["examples_per_second"], 0)
+        self.assertFalse(path.with_suffix(".pt").exists())
+
+    def test_canonical_core_classes_and_functions_are_not_patched(self):
+        from mutual_lab import neural, research
+        self.assertIs(research.NeuralAgent, neural.NeuralAgent)
+        self.assertIs(neural.train_native.__globals__["NativeModel"], neural.NativeModel)
+        self.assertIsNot(self.backend.Model, neural.NativeModel)
+
+
+@unittest.skipUnless(NEURAL and os.environ.get("DOVIS_TEST_CUDA") == "1",
+                     "GPU tests require opt-in inside an SCSC GPU allocation")
+class CUDATests(unittest.TestCase):
+    """CPU fixtures plus actual device transfers; no CPU/CUDA numerical equality claim."""
+    @classmethod
+    def setUpClass(cls):
+        CPUIntegrationTests.setUpClass.__func__(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def test_gpu_training_and_optimizer_roundtrip_to_cpu(self):
+        from device_lab.backend import Backend
+        from device_lab.benchmark import benchmark
+        from mutual_lab.neural import NeuralAgent, load_checkpoint, digest
+        from mutual_lab.agents import observe_persistent
+        from mutual_lab.world import make_research_dataset, native_captions
+        cuda = Backend(Runtime("cuda", allocated_gpu=True))
+        path = cuda.train_native(self.config, "ko", self.root / "gpu-native.pt",
+                                initialization_seed=7, native_training_seed=11)
+        self.assertEqual(load_checkpoint(path)["device_execution"]["selected_device"], "cuda:0")
+        agent = cuda.Agent(self.config.agents[0], self.config)
+        scene = make_research_dataset(self.config).train[0]
+        text = native_captions(scene, "ja")[0]
+        observe_persistent(agent, scene, text)
+        self.assertTrue(all(p.device.type == "cuda" for p in agent.model.parameters()))
+        for state in agent.optimizer.state.values():
+            self.assertEqual(state["exp_avg"].device.type, "cuda")
+        saved = agent.save(self.root / "gpu-acquisition.pt")
+        cpu = NeuralAgent.restore(saved, self.config.agents[0], self.config)
+        self.assertEqual(cpu.state_digest(), agent.state_digest())
+        observe_persistent(cpu, scene, text)  # Optimizer state really is usable on CPU.
+        cpu.save(self.root / "cpu-again.pt")
+        again = cuda.Agent.restore(self.root / "cpu-again.pt", self.config.agents[0], self.config)
+        self.assertEqual(again.state_digest(), cpu.state_digest())
+        observe_persistent(again, scene, text)
+        agent.model.to("cpu")
+        self.assertEqual(agent.model.tokenizer.batch([text])[0].device.type, "cpu")
+        report = benchmark(cuda, self.config, self.root / "gpu-bench.json", warmup=1, steps=2)
+        self.assertGreater(report["peak_allocated_bytes"], 0)

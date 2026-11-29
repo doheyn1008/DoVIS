@@ -102,8 +102,9 @@ class PolicyTests(unittest.TestCase):
         barrier, sources = Barrier(2), []
         replace = os.replace
         def synchronized_replace(source, destination):
-            sources.append(str(source))
-            barrier.wait(timeout=5)
+            if str(source) not in sources:
+                sources.append(str(source))
+                barrier.wait(timeout=5)
             replace(source, destination)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.json"
@@ -111,6 +112,40 @@ class PolicyTests(unittest.TestCase):
                 list(pool.map(lambda i: write_report(path, {"id": i, "value": "x" * 5000}), range(2)))
             self.assertEqual(len(set(sources)), 2)
             self.assertIn(json.loads(path.read_text())["id"], (0, 1))
+            self.assertEqual(list(Path(tmp).iterdir()), [path])
+
+    def test_report_replace_retries_transient_windows_conflicts(self):
+        replace = os.replace
+        for code in (5, 32, 33):
+            conflict = PermissionError("temporary Windows file conflict")
+            conflict.winerror = code
+            with self.subTest(winerror=code), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "report.json"
+                calls = []
+                def transient(source, destination):
+                    calls.append(str(source))
+                    if len(calls) == 1:
+                        raise conflict
+                    replace(source, destination)
+                with patch("device_lab.runtime.os.replace", transient), patch("device_lab.runtime.time.sleep"):
+                    write_report(path, {"status": "completed"})
+                self.assertEqual(json.loads(path.read_text())["status"], "completed")
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(len(set(calls)), 1)
+                self.assertEqual(list(Path(tmp).iterdir()), [path])
+
+    def test_persistent_windows_replace_denial_keeps_previous_report_and_cleans_up(self):
+        denied = PermissionError("persistent Windows access denial")
+        denied.winerror = 5
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            write_report(path, {"status": "previous"})
+            before = path.read_bytes()
+            with patch("device_lab.runtime.os.replace", side_effect=denied) as replacing, \
+                 patch("device_lab.runtime.time.sleep"), self.assertRaises(PermissionError):
+                write_report(path, {"status": "new"})
+            self.assertEqual(replacing.call_count, 5)
+            self.assertEqual(path.read_bytes(), before)
             self.assertEqual(list(Path(tmp).iterdir()), [path])
 
     def test_failed_report_replace_cleans_up_its_temporary_file(self):
@@ -323,6 +358,28 @@ class CPUIntegrationTests(unittest.TestCase):
         report = json.loads(path.read_text())
         self.assertEqual(report["status"], "failed")
         self.assertNotIn("last_loss", report)
+
+    def test_nonfinite_benchmark_gradients_fail_before_optimizer_update(self):
+        import torch
+        from device_lab.benchmark import benchmark
+        from mutual_lab.neural import digest
+        for value in (float("nan"), float("inf")):
+            models, initial = [], []
+            class BadGradientModel(self.backend.Model):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, **kwargs)
+                    self.understanding.embedding.weight.register_hook(lambda grad: torch.full_like(grad, value))
+                    models.append(self)
+                    initial.append(digest(self.state_dict()))
+            with self.subTest(gradient=value), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "benchmark.json"
+                with patch.object(self.backend, "Model", BadGradientModel), self.assertRaises(FloatingPointError):
+                    benchmark(self.backend, self.config, path, warmup=0, steps=1)
+                report = json.loads(path.read_text())
+                self.assertEqual(report["status"], "failed")
+                self.assertNotIn("last_loss", report)
+                self.assertNotIn("steps_per_second", report)
+                self.assertEqual(digest(models[0].state_dict()), initial[0])
 
     def test_doctor_rejects_nonfinite_or_missing_gradients(self):
         import torch

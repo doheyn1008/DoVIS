@@ -97,6 +97,8 @@ gpu-run --gpus 1 --time 00:10:00 \
 
 이후 **동일한 실제 연구 JSON**으로 반복 측정한다. benchmark는 train 분할만 사용하고 일회용 모델을 버리며 연구 평가를 하지 않는다. 워밍업 후 동기화한 wall time, steps/s, examples/s, 선택 장치에서 이 프로세스의 최대 allocated/reserved 메모리, CPU 시간, 모델 크기, 설정·seed·워크로드 해시를 기록한다. Python과 측정 중 픽셀 캐시 미스가 포함되며 순수 커널 시간은 아니다. cold start/warmup은 제외한다. 작은 GRU는 GPU 전송·디코딩 비용 때문에 더 느릴 수도 있다. 실제 측정 없이 속도 향상을 주장하지 않는다.
 
+벤치마크 측정에는 Adam 업데이트 전 gradient norm의 유한성 검사도 포함한다. loss가 유한해도 gradient norm이 NaN/Inf이면 가중치를 업데이트하지 않고 실패로 기록하며 처리량을 성공 결과로 내보내지 않는다.
+
 L1 옆의 `*.performance.json`과 실행 폴더의 `performance.json`은 전체 실행 구간 측정이다. `device_execution.json` 및 체크포인트의 `device_execution`에는 버전·장치·정밀도·코드 커밋·소스 해시가 들어간다. 기존 summary/CSV 필드는 보존한다. SIGKILL 등으로 남은 `starting`/`running` 기록은 성공을 뜻하지 않는다. `summary.json`과 마지막 재개 체크포인트를 함께 확인한다.
 
 긴 배치는 작업 경로와 venv Python의 절대 경로를 명시한 스크립트로 `gpu-submit --gpus 1 --time 02:00:00 --output runs/train-%j.log train.sh`에 제출한다. 로그 디렉터리는 미리 만들고 대기 중 코드·venv를 이동하지 않는다. 배정 셸은 `exit`로 반환한다.

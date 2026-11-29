@@ -25,7 +25,9 @@ def benchmark(backend, config, path, *, language="ko", warmup=2, steps=10,
         optimizer.zero_grad(set_to_none=True)
         loss = model.grounding_loss(batch) + model.production_loss(batch)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1)
+        gradient_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1)
+        if not bool(torch.isfinite(gradient_norm)):
+            raise FloatingPointError("Benchmark gradient norm is nonfinite")
         optimizer.step()
         value = float(loss.detach())  # Matches native training's scalar transfer.
         if not math.isfinite(value):

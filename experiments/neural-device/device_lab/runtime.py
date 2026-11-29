@@ -40,7 +40,16 @@ def write_report(path, value):
                 prefix="." + path.name + ".", suffix=".tmp", delete=False) as stream:
             temporary = Path(stream.name)
             stream.write(content)
-        os.replace(temporary, path)
+        for attempt in range(5):
+            try:
+                os.replace(temporary, path)
+                break
+            except PermissionError as error:
+                # Concurrent Windows replacements can briefly lock the target.
+                # Keep the same complete temporary file; permanent denial fails.
+                if getattr(error, "winerror", None) not in {5, 32, 33} or attempt == 4:
+                    raise
+                time.sleep(.01 * 2**attempt)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

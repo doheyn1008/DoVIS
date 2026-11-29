@@ -6,12 +6,13 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from device_lab import LAB
 from device_lab.backend import bind
-from device_lab.runtime import Runtime, validate_device
+from device_lab.runtime import Runtime, validate_device, write_report
 
 
 class PolicyTests(unittest.TestCase):
@@ -94,6 +95,65 @@ class PolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "sync failure"), runtime.measure(path):
                 self.fail("Workload must not start")
             self.assertEqual(json.loads(path.read_text())["status"], "failed")
+
+    def test_concurrent_report_writes_use_distinct_temporary_files(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        barrier, sources = Barrier(2), []
+        replace = os.replace
+        def synchronized_replace(source, destination):
+            sources.append(str(source))
+            barrier.wait(timeout=5)
+            replace(source, destination)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            with patch("device_lab.runtime.os.replace", synchronized_replace), ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda i: write_report(path, {"id": i, "value": "x" * 5000}), range(2)))
+            self.assertEqual(len(set(sources)), 2)
+            self.assertIn(json.loads(path.read_text())["id"], (0, 1))
+            self.assertEqual(list(Path(tmp).iterdir()), [path])
+
+    def test_failed_report_replace_cleans_up_its_temporary_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("device_lab.runtime.os.replace", side_effect=OSError("injected")), \
+                 self.assertRaises(OSError):
+                write_report(Path(tmp) / "report.json", {})
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_final_write_failure_preserves_interruption_but_fails_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for interrupted in (True, False):
+                with patch("device_lab.runtime.write_report", side_effect=[None, None, OSError("denied")]), \
+                     redirect_stderr(StringIO()), self.assertRaises(KeyboardInterrupt if interrupted else OSError):
+                    with self.fake_runtime().measure(Path(tmp) / "report.json"):
+                        if interrupted:
+                            raise KeyboardInterrupt()
+
+    def test_nested_run_keeps_each_performance_report(self):
+        from device_lab.backend import Backend
+        backend = Backend.__new__(Backend)
+        backend.runtime = self.fake_runtime()
+        backend.runtime.device.type = "cpu"
+        backend._stores = []
+        config = SimpleNamespace(mode="neural")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def run(config, output, progress, *, resume_from):
+                store = Path(output) / "run"
+                store.mkdir()
+                backend._stores.append(store)
+                if Path(output).name == "outer":
+                    backend.run(config, root / "inner")
+                return store
+            backend._run = run
+            backend.run(config, root / "outer")
+            for name in ("inner", "outer"):
+                self.assertEqual(json.loads((root / name / "run/performance.json").read_text())["status"], "completed")
+
+    def test_explicit_gpu_test_selection_rejects_missing_pillow(self):
+        with patch("importlib.util.find_spec", side_effect=lambda m: None if m == "PIL" else object()), \
+             self.assertRaisesRegex(RuntimeError, "Pillow"):
+            CUDATests.setUpClass()
 
 
 NEURAL = all(importlib.util.find_spec(m) for m in ("torch", "numpy", "PIL"))
@@ -202,14 +262,86 @@ class CPUIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "allow-device-change"):
                 self.backend.run(self.config, self.root / "reject-resume", resume_from=tmp)
 
+    def test_resume_uses_validated_payload_when_execution_sidecar_is_missing(self):
+        from device_lab.backend import previous_device
+        from mutual_lab.neural import save_checkpoint
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            references = {}
+            payloads = []
+            for config in self.config.agents:
+                payload = self.backend.Agent(config, self.config).learning_state()
+                payload["device_execution"] = {"selected_device": "cuda:0"}
+                save_checkpoint(folder / f"{config.name}.pt", payload)
+                references[config.name] = f"{config.name}.pt"
+                payloads.append(payload)
+            write_report(folder / "learning_checkpoint.json", {"agents": references})
+            self.assertEqual(previous_device(folder, self.config.agents), "cuda:0")
+            with self.assertRaisesRegex(ValueError, "allow-device-change"):
+                self.backend.run(self.config, self.root / "reject-transferred", resume_from=folder)
+            for config, payload in zip(self.config.agents, payloads):
+                del payload["device_execution"]
+                save_checkpoint(folder / references[config.name], payload)
+            self.assertEqual(previous_device(folder, self.config.agents), "cpu")
+            with (folder / "B.pt").open("ab") as stream:
+                stream.write(b"corruption")
+            with self.assertRaisesRegex(ValueError, "SHA256"):
+                previous_device(folder, self.config.agents)
+
     def test_benchmark_records_workload_and_throughput_without_checkpoint(self):
         from device_lab.benchmark import benchmark
+        from mutual_lab.neural import digest
         path = self.root / "benchmark.json"
-        report = benchmark(self.backend, self.config, path, warmup=1, steps=2)
+        measured = [False]
+        original_measure = self.backend.runtime.measure
+        @contextmanager
+        def measure(path):
+            with original_measure(path) as report:
+                measured[0] = True
+                try:
+                    yield report
+                finally:
+                    measured[0] = False
+        def static_digest(value):
+            self.assertFalse(measured[0], "Workload hashing must be outside training timing")
+            return digest(value)
+        with patch.object(self.backend.runtime, "measure", measure), \
+             patch("mutual_lab.neural.digest", static_digest):
+            report = benchmark(self.backend, self.config, path, warmup=1, steps=2)
         self.assertEqual(report["status"], "completed")
         self.assertTrue(report["excluded_from_research"])
         self.assertGreater(report["examples_per_second"], 0)
         self.assertFalse(path.with_suffix(".pt").exists())
+
+    def test_nonfinite_benchmark_loss_is_a_saved_failure(self):
+        from device_lab.benchmark import benchmark
+        path = self.root / "nonfinite-benchmark.json"
+        def nonfinite(model, examples):
+            return next(model.parameters()).sum() * float("nan")
+        with patch.object(self.backend.Model, "grounding_loss", nonfinite), self.assertRaises(FloatingPointError):
+            benchmark(self.backend, self.config, path, warmup=0, steps=1)
+        report = json.loads(path.read_text())
+        self.assertEqual(report["status"], "failed")
+        self.assertNotIn("last_loss", report)
+
+    def test_doctor_rejects_nonfinite_or_missing_gradients(self):
+        import torch
+        from device_lab.__main__ import main
+        original = torch.nn.GRU
+        for kind in ("nan", "missing"):
+            class BadGradientGRU(original):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, **kwargs)
+                    if kind == "nan":
+                        self.weight_ih_l0.register_hook(lambda grad: torch.full_like(grad, float("nan")))
+                    else:
+                        self.weight_ih_l0.requires_grad_(False)
+            path = self.root / f"doctor-{kind}.json"
+            with patch.object(torch.nn, "GRU", BadGradientGRU), redirect_stderr(StringIO()):
+                self.assertEqual(main(["doctor", "--output", str(path)]), 1)
+            report = json.loads(path.read_text())
+            self.assertFalse(report["gru_forward_backward_finite"])
+            self.assertEqual(report["status"], "failed")
 
     def test_canonical_core_classes_and_functions_are_not_patched(self):
         from mutual_lab import neural, research
@@ -218,12 +350,16 @@ class CPUIntegrationTests(unittest.TestCase):
         self.assertIsNot(self.backend.Model, neural.NativeModel)
 
 
-@unittest.skipUnless(NEURAL and os.environ.get("DOVIS_TEST_CUDA") == "1",
+@unittest.skipUnless(os.environ.get("DOVIS_TEST_CUDA") == "1",
                      "GPU tests require opt-in inside an SCSC GPU allocation")
 class CUDATests(unittest.TestCase):
     """CPU fixtures plus actual device transfers; no CPU/CUDA numerical equality claim."""
     @classmethod
     def setUpClass(cls):
+        missing = ["Pillow" if m == "PIL" else m for m in ("torch", "numpy", "PIL")
+                   if importlib.util.find_spec(m) is None]
+        if missing:
+            raise RuntimeError("DOVIS_TEST_CUDA=1 requires: " + ", ".join(missing))
         CPUIntegrationTests.setUpClass.__func__(cls)
 
     @classmethod

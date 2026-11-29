@@ -50,9 +50,10 @@ def main(argv=None):
                 inputs = torch.ones(2, 4, 8, device=runtime.device)
                 loss = gru(inputs)[0].square().mean()
                 loss.backward()
-                report["gru_forward_backward_finite"] = bool(torch.isfinite(loss))
+                report["gru_forward_backward_finite"] = bool(torch.isfinite(loss)) and all(
+                    p.grad is not None and bool(torch.isfinite(p.grad).all()) for p in gru.parameters())
                 if not report["gru_forward_backward_finite"]:
-                    raise RuntimeError("GRU smoke loss is nonfinite")
+                    raise RuntimeError("GRU smoke loss/gradients are nonfinite or gradients are missing")
             print(f"Saved: {args.output}")
             return 0
         from mutual_lab.config import ExperimentConfig

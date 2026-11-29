@@ -9,7 +9,9 @@ from functools import wraps
 import hashlib
 import io
 import math
+import json
 from pathlib import Path
+import sys
 from types import FunctionType
 import uuid
 
@@ -35,6 +37,27 @@ def cpu_tree(value, torch):
     if isinstance(value, tuple):
         return tuple(cpu_tree(item, torch) for item in value)
     return value
+
+
+def previous_device(folder, agents):
+    folder = Path(folder).resolve()
+    sidecar = folder / "device_execution.json"
+    if sidecar.exists():
+        return json.loads(sidecar.read_text())["selected_device"]
+    from mutual_lab.neural import load_checkpoint
+    checkpoint = json.loads((folder / "learning_checkpoint.json").read_text())
+    devices = set()
+    for agent in agents:
+        path = (folder / checkpoint["agents"][agent.name]).resolve()
+        if not path.is_relative_to(folder):
+            raise ValueError("Acquisition checkpoint must be inside the resumed run")
+        state = load_checkpoint(path, expected_kind="acquisition")
+        execution = state.get("device_execution")
+        # Payloads predating this adapter were created by the CPU-only core.
+        devices.add(execution["selected_device"] if execution is not None else "cpu")
+    if len(devices) != 1:
+        raise ValueError("Acquisition checkpoints disagree on previous execution device")
+    return devices.pop()
 
 
 class Backend:
@@ -130,9 +153,7 @@ class Backend:
         if config.mode != "neural":
             raise ValueError("Device adapter supports only the scratch GRU neural protocol")
         if resume_from:
-            import json
-            original = Path(resume_from) / "device_execution.json"
-            old_device = json.loads(original.read_text())["selected_device"] if original.exists() else "cpu"
+            old_device = previous_device(resume_from, config.agents)
             if old_device != str(self.runtime.device) and not allow_device_change:
                 raise ValueError("Resume changes device; use --allow-device-change and analyze as a changed execution segment")
         report_path = Path(output) / ("execution-" + uuid.uuid4().hex + ".json")
@@ -144,8 +165,11 @@ class Backend:
         finally:
             # Also retain measurements with partial failed/cancelled runs.
             if report is not None and len(self._stores) > before:
-                from .runtime import write_report
+                from .runtime import write_final_report
                 report["resume_from"] = str(resume_from) if resume_from else None
                 report["allow_device_change"] = allow_device_change
-                write_report(self._stores[-1] / "performance.json", report)
-                report_path.unlink(missing_ok=True)
+                if write_final_report(self._stores[before] / "performance.json", report):
+                    try:
+                        report_path.unlink(missing_ok=True)
+                    except OSError as error:
+                        print(f"Could not remove redundant performance report {report_path}: {error}", file=sys.stderr)

@@ -8,6 +8,7 @@ from pathlib import Path
 import platform
 import re
 import sys
+import tempfile
 import time
 
 
@@ -32,9 +33,32 @@ def validate_device(value, allocated_gpu=False, environ=None):
 def write_report(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
-    temporary.replace(path)
+    content = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                prefix="." + path.name + ".", suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(content)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def write_final_report(path, value):
+    """Preserve an active interruption/error if final report output fails."""
+    active = sys.exception()
+    try:
+        write_report(path, value)
+        return True
+    except Exception as error:
+        if active is None:
+            raise
+        message = f"Could not save performance report {path}: {type(error).__name__}: {error}"
+        active.add_note(message)
+        print(message, file=sys.stderr)
+        return False
 
 
 class Runtime:
@@ -144,4 +168,4 @@ class Runtime:
                     report["peak_reserved_bytes"] = self.torch.cuda.max_memory_reserved(self.device)
                 except RuntimeError as exc:
                     report["memory_measurement_error"] = str(exc)
-            write_report(path, report)
+            write_final_report(path, report)

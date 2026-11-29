@@ -2,10 +2,18 @@ name: Scratch GRU device adapter
 
 on:
   pull_request:
-    paths: ['experiments/neural-device/**', '.github/workflows/neural-device.yml']
+    paths:
+      - 'experiments/neural-device/**'
+      - 'experiments/mutual-understanding/mutual_lab/**'
+      - 'experiments/h1-acquisition/configs/frozen-core-source-sha256.json'
+      - '.github/workflows/neural-device.yml'
   push:
     branches: [main]
-    paths: ['experiments/neural-device/**', '.github/workflows/neural-device.yml']
+    paths:
+      - 'experiments/neural-device/**'
+      - 'experiments/mutual-understanding/mutual_lab/**'
+      - 'experiments/h1-acquisition/configs/frozen-core-source-sha256.json'
+      - '.github/workflows/neural-device.yml'
   workflow_dispatch:
 
 permissions:

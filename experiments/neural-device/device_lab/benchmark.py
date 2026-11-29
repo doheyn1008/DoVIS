@@ -34,14 +34,15 @@ def benchmark(backend, config, path, *, language="ko", warmup=2, steps=10,
 
     for batch in batches[:warmup]:
         update(batch)
+    fields = {"kind": "development_training_benchmark", "excluded_from_research": True,
+        "scope": "synchronized wall time for native training steps, including Python and pixel cache misses; not kernel-only time",
+        "warmup_steps": warmup, "measured_steps": steps, "batch_size": size,
+        "initialization_seed": initialization_seed, "training_seed": training_seed,
+        "language": language, "config": config.to_dict(),
+        "workload_sha256": digest(batches), "parameter_count": sum(p.numel() for p in model.parameters())}
     # Preprocessing/cold start and warmup are deliberately outside measurement.
     with backend.runtime.measure(path) as report:
-        report.update({"kind": "development_training_benchmark", "excluded_from_research": True,
-            "scope": "synchronized wall time for native training steps, including Python and pixel cache misses; not kernel-only time",
-            "warmup_steps": warmup, "measured_steps": steps, "batch_size": size,
-            "initialization_seed": initialization_seed, "training_seed": training_seed,
-            "language": language, "config": config.to_dict(),
-            "workload_sha256": digest(batches), "parameter_count": sum(p.numel() for p in model.parameters())})
+        report.update(fields)
         for batch in batches[warmup:]:
             report["last_loss"] = update(batch)
     report["steps_per_second"] = steps / report["wall_seconds"]

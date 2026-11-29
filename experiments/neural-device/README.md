@@ -72,7 +72,9 @@ GPU 없는 환경은 세 Python 명령에서 `--device cpu`를 쓰고 `--allocat
 
 기존 `mutual-gru-v1` 형식과 SHA256 sidecar, native/acquisition 구분, monolingual 이력·프로파일·분할 검증을 재사용한다. 가중치·Adam 상태를 CPU 텐서로 저장해 기존 CPU 로더도 읽을 수 있다. 로딩은 CPU에서 시작하고 모델을 선택 장치로 이동한 뒤 optimizer를 복원한다. Adam 모멘트는 파라미터 장치에 맞춰지고 비-capturable Adam의 step 카운터는 PyTorch의 CPU 규칙을 따른다. H1 개발 체크포인트를 native 적격 모델로 바꾸지 않는다.
 
-대화 중 중단되면 `learning_checkpoint.json`이 가리키는 **마지막으로 완료된 평가 시점**부터 재개한다. 쓰다 만 체크포인트는 선택되지 않는다. 기존에 없는 L1 `train-native`의 중간 재개는 추가하지 않는다. L1 장시간 작업은 먼저 benchmark로 시간을 추정한다.
+대화 중 중단되면 정상적으로 저장된 `learning_checkpoint.json`이 가리키는 **마지막으로 완료된 평가 시점**부터 재개한다. 쓰다 만 체크포인트는 선택되지 않는다. 기존에 없는 L1 `train-native`의 중간 재개는 추가하지 않는다. L1 장시간 작업은 먼저 benchmark로 시간을 추정한다.
+
+시간 제한·SIGKILL로 `events.jsonl`의 마지막 JSON 레코드가 잘리면 기존 코어의 재개 파서가 오류를 낸다. 이 경우 자동 복구를 보장하지 않는다. 원본 실행 폴더를 보존하고 **별도 사본**에서 마지막 레코드만 불완전한지 확인한다. 완전한 앞선 레코드들은 그대로 두고 불완전한 끝부분만 제거한 사본을 `RUN_DIR`로 지정한다. 중간 레코드나 체크포인트/sidecar가 손상됐다면 이 절차로 재개하지 않는다.
 
 ```bash
 # RUN_DIR을 실제 실행 폴더로 바꾸고 새 배정 요청:

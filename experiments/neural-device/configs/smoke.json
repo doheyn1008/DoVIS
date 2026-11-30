@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "seed": 7,
+  "max_exchanges": 2,
+  "eval_every": 1,
+  "eval_items": 4,
+  "stop_on_threshold": false,
+  "model_profile": {"id": "tiny-gru-v1", "hidden_dim": 64, "embedding_dim": 32},
+  "native_training_profile": {"steps": 2, "batch_size": 2},
+  "evaluation_profile": {"pretest_items": 4, "final_items": 4, "native_items": 4},
+  "agents": [
+    {"name": "A", "language": "ko", "backend": "neural", "native_checkpoint": "checkpoints/smoke-ko.pt"},
+    {"name": "B", "language": "ja", "backend": "neural", "native_checkpoint": "checkpoints/smoke-ja.pt"}
+  ]
+}

@@ -7,6 +7,8 @@
 
 외부 API·공용 GPU의 로컬 모델로 반복 실험하기: [endpoint 클라이언트·배치·SSH 안내](experiments/endpoint-batch/README.md)
 
+기존 scratch GRU를 Reboot의 단일 GPU에서 실행하기: [neural 장치 선택·체크포인트·측정](experiments/neural-device/README.md)
+
 ```bash
 cd experiments/mutual-understanding
 python -m mutual_lab demo

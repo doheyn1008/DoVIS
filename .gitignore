@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-*/
 *.egg-info/
 build/
 dist/
@@ -13,3 +14,6 @@ experiments/mutual-understanding/browser-artifacts/
 experiments/mutual-understanding/configs/*.private.json
 experiments/endpoint-batch/runs/
 experiments/endpoint-batch/configs/*.private.json
+experiments/neural-device/runs/
+experiments/neural-device/checkpoints/
+experiments/neural-device/configs/*.private.json

@@ -13,10 +13,12 @@ def main(argv=None):
     commands.add_parser("profiles", help="Report model shapes and computed parameter counts")
     corpus = commands.add_parser("audit-corpus", help="Verify a reviewed local corpus manifest")
     corpus.add_argument("manifest", type=Path)
+    corpus.add_argument("--language-reference", type=Path)
     tokenizer = commands.add_parser("prepare-tokenizer", help="Export text from one reviewed language's train split")
     tokenizer.add_argument("manifest", type=Path)
     tokenizer.add_argument("--language", choices=sorted(LANGUAGES), required=True)
     tokenizer.add_argument("--output", type=Path, required=True)
+    tokenizer.add_argument("--language-reference", type=Path, required=True)
     bench = commands.add_parser("benchmark", help="Run synthetic resource measurements")
     bench.add_argument("--profile", choices=PROFILES, required=True)
     bench.add_argument("--output", type=Path, required=True)
@@ -35,9 +37,11 @@ def main(argv=None):
         if args.command == "profiles":
             result = {name: {**asdict(profile), "parameters": profile.parameters} for name, profile in PROFILES.items()}
         elif args.command == "audit-corpus":
-            result = audit(args.manifest)
+            result = audit(args.manifest, language_reference=args.language_reference)
         elif args.command == "prepare-tokenizer":
-            result = prepare_tokenizer_input(args.manifest, args.language, args.output)
+            result = prepare_tokenizer_input(
+                args.manifest, args.language, args.output, language_reference=args.language_reference
+            )
         else:
             from .benchmark import run
             result = run(PROFILES[args.profile], output=args.output, device=args.device,

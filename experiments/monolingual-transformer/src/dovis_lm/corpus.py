@@ -2,9 +2,13 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 import unicodedata
+
+from .language_content import ContentCheck
 
 
 LANGUAGES = {"ko", "ja", "en", "es"}
@@ -19,7 +23,7 @@ def _text(record, field, location):
     return value
 
 
-def audit(manifest: Path):
+def audit(manifest: Path, *, language_reference: Path | None = None):
     manifest = manifest.resolve(strict=True)
     raw = manifest.read_bytes()
     plan = json.loads(raw)
@@ -42,6 +46,7 @@ def audit(manifest: Path):
             raise ValueError(f"Invalid or unapproved source {identifier}")
         registry[identifier] = set(allowed)
 
+    content_check = ContentCheck(language_reference) if language_reference is not None else None
     opened, documents, texts, groups = set(), set(), set(), {}
     verified = []
     for shard in shards:
@@ -76,6 +81,8 @@ def audit(manifest: Path):
                 value = _text(record, "text", location)
                 if _text(record, "language", location) != language:
                     raise ValueError(f"{location}: declared language differs from the shard")
+                if content_check is not None:
+                    content_check.require(value, language, location)
                 normalized = unicodedata.normalize("NFC", " ".join(value.casefold().split()))
                 text_hash = hashlib.sha256(normalized.encode("utf-8")).digest()
                 if identifier in documents or text_hash in texts:
@@ -91,11 +98,26 @@ def audit(manifest: Path):
         verified.append({"path": name, "language": language, "split": split, "source_id": source,
                          "sha256": expected, "documents": count, "text_utf8_bytes": text_bytes})
     return {"schema_version": 1, "kind": "corpus_manifest_audit",
+            "language_content_check": content_check.evidence if content_check else "not_run",
             "manifest_sha256": hashlib.sha256(raw).hexdigest(), "shards": verified}
 
 
-def prepare_tokenizer_input(manifest: Path, language: str, destination: Path):
-    """Publish a verified text input and receipt for one new tokenizer."""
+def _sync_file(stream):
+    stream.flush()
+    os.fsync(stream.fileno())
+
+
+def _sync_directory(path):
+    if os.name == "posix":
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+
+def prepare_tokenizer_input(manifest: Path, language: str, destination: Path, *, language_reference: Path):
+    """Screen training text and publish the input and receipt as one directory."""
     manifest = manifest.resolve(strict=True)
     inventory = audit(manifest)
     sources = [shard for shard in inventory["shards"]
@@ -103,21 +125,26 @@ def prepare_tokenizer_input(manifest: Path, language: str, destination: Path):
     if not sources:
         raise ValueError(f"No approved training shards for {language}")
 
-    destination.mkdir(parents=True, exist_ok=False)
-    pending = destination / ".input.tmp"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(destination):
+        raise FileExistsError(destination)
+    content_check = ContentCheck(language_reference)
     text_digest = hashlib.sha256()
     count = 0
-    try:
-        with pending.open("xb") as output:
+
+    with TemporaryDirectory(prefix=".dovis-tokenizer-", dir=destination.parent) as temporary:
+        staged = Path(temporary)
+        with (staged / "input.txt").open("xb") as output:
             for shard in sources:
                 path = (manifest.parent / shard["path"]).resolve(strict=True)
                 if not path.is_relative_to(manifest.parent):
                     raise ValueError(f"{shard['path']}: shard path changed after audit")
                 shard_digest = hashlib.sha256()
                 with path.open("rb") as stream:
-                    for line in stream:
+                    for index, line in enumerate(stream, 1):
                         shard_digest.update(line)
                         row = json.loads(line.decode("utf-8"))
+                        content_check.require(row["text"], language, f"{shard['path']}:{index}")
                         text = unicodedata.normalize("NFC", " ".join(row["text"].split()))
                         encoded = (text + "\n").encode("utf-8")
                         text_digest.update(encoded)
@@ -125,13 +152,20 @@ def prepare_tokenizer_input(manifest: Path, language: str, destination: Path):
                         count += 1
                 if shard_digest.hexdigest() != shard["sha256"]:
                     raise ValueError(f"{shard['path']}: shard bytes changed after audit")
-        pending.replace(destination / "input.txt")
+            _sync_file(output)
+
         receipt = {"schema_version": 1, "kind": "tokenizer_training_input",
                    "language": language, "split": "train", "documents": count,
                    "manifest_sha256": inventory["manifest_sha256"], "input_file": "input.txt",
-                   "input_sha256": text_digest.hexdigest(), "source_shards": sources}
-        with (destination / "receipt.json").open("x", encoding="utf-8") as stream:
+                   "input_sha256": text_digest.hexdigest(), "source_shards": sources,
+                   "language_content_check": content_check.evidence}
+        with (staged / "receipt.json").open("x", encoding="utf-8") as stream:
             json.dump(receipt, stream, ensure_ascii=False, indent=2)
+            _sync_file(stream)
+        _sync_directory(staged)
+        if os.path.lexists(destination):
+            raise FileExistsError(destination)
+        # Both files are complete. A concurrent publisher's populated directory cannot be replaced.
+        os.rename(staged, destination)
+        _sync_directory(destination.parent)
         return receipt
-    finally:
-        pending.unlink(missing_ok=True)

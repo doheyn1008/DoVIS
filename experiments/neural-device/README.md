@@ -99,6 +99,8 @@ gpu-run --gpus 1 --time 00:10:00 \
 
 벤치마크 측정에는 Adam 업데이트 전 gradient norm의 유한성 검사도 포함한다. loss가 유한해도 gradient norm이 NaN/Inf이면 가중치를 업데이트하지 않고 실패로 기록하며 처리량을 성공 결과로 내보내지 않는다.
 
+워밍업을 시작하면 기존 출력 보고서를 `running`/`phase: warmup`으로 교체한다. 워밍업 오류는 `failed`, Ctrl+C는 `cancelled`로 기록하고 이전 성공 결과의 처리량을 남기지 않는다. 워밍업과 실패 보고서 저장은 학습 시간 측정에서 제외한다.
+
 L1 옆의 `*.performance.json`과 실행 폴더의 `performance.json`은 전체 실행 구간 측정이다. `device_execution.json` 및 체크포인트의 `device_execution`에는 버전·장치·정밀도·코드 커밋·소스 해시가 들어간다. 기존 summary/CSV 필드는 보존한다. SIGKILL 등으로 남은 `starting`/`running` 기록은 성공을 뜻하지 않는다. `summary.json`과 마지막 재개 체크포인트를 함께 확인한다.
 
 긴 배치는 작업 경로와 venv Python의 절대 경로를 명시한 스크립트로 `gpu-submit --gpus 1 --time 02:00:00 --output runs/train-%j.log train.sh`에 제출한다. 로그 디렉터리는 미리 만들고 대기 중 코드·venv를 이동하지 않는다. 배정 셸은 `exit`로 반환한다.

@@ -328,6 +328,11 @@ class CPUIntegrationTests(unittest.TestCase):
         from mutual_lab.neural import digest
         path = self.root / "benchmark.json"
         measured = [False]
+        update_phases = []
+        original_loss = self.backend.Model.grounding_loss
+        def observe_update(model, examples):
+            update_phases.append(measured[0])
+            return original_loss(model, examples)
         original_measure = self.backend.runtime.measure
         @contextmanager
         def measure(path):
@@ -341,8 +346,10 @@ class CPUIntegrationTests(unittest.TestCase):
             self.assertFalse(measured[0], "Workload hashing must be outside training timing")
             return digest(value)
         with patch.object(self.backend.runtime, "measure", measure), \
-             patch("mutual_lab.neural.digest", static_digest):
+             patch("mutual_lab.neural.digest", static_digest), \
+             patch.object(self.backend.Model, "grounding_loss", observe_update):
             report = benchmark(self.backend, self.config, path, warmup=1, steps=2)
+        self.assertEqual(update_phases, [False, True, True])
         self.assertEqual(report["status"], "completed")
         self.assertTrue(report["excluded_from_research"])
         self.assertGreater(report["examples_per_second"], 0)
@@ -380,6 +387,53 @@ class CPUIntegrationTests(unittest.TestCase):
                 self.assertNotIn("last_loss", report)
                 self.assertNotIn("steps_per_second", report)
                 self.assertEqual(digest(models[0].state_dict()), initial[0])
+
+    def test_warmup_failure_replaces_previous_success_without_throughput(self):
+        import torch
+        from device_lab.benchmark import benchmark
+        from mutual_lab.neural import digest
+        for value in (float("nan"), float("inf")):
+            for previous_success in (False, True):
+                models, initial = [], []
+                class BadWarmupGradientModel(self.backend.Model):
+                    def __init__(self, *args, **kwargs):
+                        super().__init__(*args, **kwargs)
+                        self.understanding.embedding.weight.register_hook(lambda grad: torch.full_like(grad, value))
+                        models.append(self)
+                        initial.append(digest(self.state_dict()))
+                with self.subTest(gradient=value, previous_success=previous_success), tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "benchmark.json"
+                    if previous_success:
+                        write_report(path, {"status": "completed", "steps_per_second": 123,
+                            "examples_per_second": 246, "last_loss": .5, "wall_seconds": 1, "stale": True})
+                    with patch.object(self.backend, "Model", BadWarmupGradientModel), \
+                         patch.object(self.backend.runtime, "measure") as timed, \
+                         self.assertRaisesRegex(FloatingPointError, "gradient norm"):
+                        benchmark(self.backend, self.config, path, steps=1)  # Default warmup=2.
+                    timed.assert_not_called()
+                    report = json.loads(path.read_text())
+                    self.assertEqual(report["status"], "failed")
+                    self.assertEqual(report["phase"], "warmup")
+                    self.assertEqual(report["warmup_steps"], 2)
+                    self.assertEqual(report["warmup_steps_completed"], 0)
+                    self.assertIn("FloatingPointError", report["error"])
+                    for field in ("steps_per_second", "examples_per_second", "last_loss", "wall_seconds", "stale"):
+                        self.assertNotIn(field, report)
+                    self.assertEqual(digest(models[0].state_dict()), initial[0])
+
+    def test_warmup_interruption_is_recorded_without_starting_measurement(self):
+        from device_lab.benchmark import benchmark
+        path = self.root / "warmup-cancelled.json"
+        write_report(path, {"status": "completed", "steps_per_second": 123})
+        with patch.object(self.backend.Model, "grounding_loss", side_effect=KeyboardInterrupt), \
+             patch.object(self.backend.runtime, "measure") as timed, self.assertRaises(KeyboardInterrupt):
+            benchmark(self.backend, self.config, path, warmup=2, steps=1)
+        timed.assert_not_called()
+        report = json.loads(path.read_text())
+        self.assertEqual(report["status"], "cancelled")
+        self.assertEqual(report["phase"], "warmup")
+        self.assertNotIn("steps_per_second", report)
+        self.assertNotIn("examples_per_second", report)
 
     def test_doctor_rejects_nonfinite_or_missing_gradients(self):
         import torch

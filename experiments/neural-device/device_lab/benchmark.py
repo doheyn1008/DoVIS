@@ -12,7 +12,7 @@ def benchmark(backend, config, path, *, language="ko", warmup=2, steps=10,
     config.validate()
     from mutual_lab.neural import digest, native_examples
     from mutual_lab.world import make_research_dataset
-    from .runtime import write_report
+    from .runtime import write_final_report, write_report
     torch = backend.runtime.torch
     model = backend.Model(config.model_profile, initialization_seed)
     optimizer = torch.optim.Adam(model.parameters(), lr=config.native_training_profile.learning_rate)
@@ -34,14 +34,27 @@ def benchmark(backend, config, path, *, language="ko", warmup=2, steps=10,
             raise FloatingPointError("Benchmark loss is nonfinite")
         return value
 
-    for batch in batches[:warmup]:
-        update(batch)
     fields = {"kind": "development_training_benchmark", "excluded_from_research": True,
         "scope": "synchronized wall time for native training steps, including Python and pixel cache misses; not kernel-only time",
         "warmup_steps": warmup, "measured_steps": steps, "batch_size": size,
         "initialization_seed": initialization_seed, "training_seed": training_seed,
         "language": language, "config": config.to_dict(),
         "workload_sha256": digest(batches), "parameter_count": sum(p.numel() for p in model.parameters())}
+    warmup_report = {**fields, "status": "running", "phase": "warmup",
+                     "execution": backend.runtime.describe(), "warmup_steps_completed": 0}
+    # Invalidate any previous completed result before attempting warmup. Its
+    # failures must not leave stale throughput, and warmup is never timed below.
+    write_report(path, warmup_report)
+    try:
+        for batch in batches[:warmup]:
+            update(batch)
+            warmup_report["warmup_steps_completed"] += 1
+    except BaseException as exc:
+        cancelled = isinstance(exc, KeyboardInterrupt) or isinstance(exc.__cause__, KeyboardInterrupt)
+        warmup_report.update(status="cancelled" if cancelled else "failed",
+                             error=f"{type(exc).__name__}: {exc}")
+        write_final_report(path, warmup_report)
+        raise
     # Preprocessing/cold start and warmup are deliberately outside measurement.
     with backend.runtime.measure(path) as report:
         report.update(fields)

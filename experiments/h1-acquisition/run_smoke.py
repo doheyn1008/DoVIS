@@ -283,12 +283,13 @@ def advance(learners, scenes, permutation, pngs, stream, condition, start, end):
     return logs
 
 
-def run(archive, plan_path, output, revision):
+def run(archive, plan_path, output, revision, *, runtime=None):
     from h1_adapter import H1DevelopmentLearner
     from mutual_lab.config import ExperimentConfig
     from mutual_lab.development_world import grade_generation
     from mutual_lab.neural import configure_cpu
-    configure_cpu()
+    if runtime is None:
+        configure_cpu()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
@@ -308,7 +309,10 @@ def run(archive, plan_path, output, revision):
         require(plan["excluded_from_research"] is True and plan["eligible_for_fresh_experiment"] is False, "Plan must remain development-only")
         summary["plan_sha256"] = file_sha(plan_path)
         summary["source_verification"] = verify_core_sources(HERE / "configs/frozen-core-source-sha256.json")
-        summary["stage_source_sha256"] = {n: file_sha(HERE / n) for n in ("run_smoke.py", "h1_adapter.py")}
+        summary["stage_source_sha256"] = {n: file_sha(HERE / n)
+                                          for n in ("run_smoke.py", "h1_adapter.py", "h1_device.py")}
+        if runtime is not None:
+            summary["device_execution"] = runtime.describe()
         expected_learners = {l: {"replica": plan["replica"], "checkpoint_sha256": p["sha256"]}
                              for l, p in plan["checkpoints"].items()}
         paths = prepare_artifacts(archive, output / "inputs", expected_learners)
@@ -328,7 +332,8 @@ def run(archive, plan_path, output, revision):
         def build(condition):
             learners = {l: H1DevelopmentLearner.from_checkpoint(paths[l]["checkpoint"], paths[l]["prior"],
                          allow_development_training=True, language=l, learning_rate=plan["optimizer"]["learning_rate"],
-                         seed=plan["seeds"]["learner"], reset_understanding=condition == "reset_understanding") for l in plan["languages"]}
+                         seed=plan["seeds"]["learner"], reset_understanding=condition == "reset_understanding",
+                         runtime=runtime) for l in plan["languages"]}
             for learner in learners.values():
                 learner.warm(list(pngs.values()))
             return learners
@@ -463,9 +468,13 @@ def main(argv=None):
     parser.add_argument("--plan", type=Path, default=HERE / "configs/development-smoke.json")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--revision", required=True, help="Public frozen preparation commit (40 hex)")
+    parser.add_argument("--device", default="cpu", help="cpu or an allocation-local CUDA device")
+    parser.add_argument("--allocated-gpu", action="store_true")
     args = parser.parse_args(argv)
     require(len(args.revision) == 40 and all(c in "0123456789abcdef" for c in args.revision), "Require a concrete preparation revision")
-    run(args.models_zip, args.plan, args.output, args.revision)
+    from h1_device import runtime_for
+    runtime = runtime_for(args.device, allocated_gpu=args.allocated_gpu)
+    run(args.models_zip, args.plan, args.output, args.revision, runtime=runtime)
 
 
 if __name__ == "__main__":

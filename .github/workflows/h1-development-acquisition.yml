@@ -2,10 +2,10 @@ name: H1 development acquisition adapter
 
 on:
   pull_request:
-    paths: ['experiments/h1-acquisition/**', '.github/workflows/h1-development-acquisition.yml']
+    paths: ['experiments/h1-acquisition/**', 'experiments/neural-device/device_lab/**', '.github/workflows/h1-development-acquisition.yml']
   push:
     branches: [main]
-    paths: ['experiments/h1-acquisition/**', '.github/workflows/h1-development-acquisition.yml']
+    paths: ['experiments/h1-acquisition/**', 'experiments/neural-device/device_lab/**', '.github/workflows/h1-development-acquisition.yml']
   workflow_dispatch:
 
 permissions:
@@ -37,5 +37,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Check explicit development pilot CLI
         run: python run_smoke.py --help
+      - name: Build the v2 validation run plan without training
+        run: python native_v2.py plan --output "$RUNNER_TEMP/h1-native-v2"
       # The genuine32-exposure pilot is explicitly frozen and run once outside
       # CI. Tests use synthetic local fixtures, never protected evaluation.

@@ -111,7 +111,10 @@ L1 옆의 `*.performance.json`과 실행 폴더의 `performance.json`은 전체 
 python -m unittest discover -s tests -v
 # 실제 GPU 테스트는 배정 안에서만 명시적으로 선택:
 gpu-run --gpus 1 --time 00:15:00 \
-  env DOVIS_TEST_CUDA=1 python -m unittest discover -s tests -v
+  env CUBLAS_WORKSPACE_CONFIG=:4096:8 DOVIS_TEST_CUDA=1 \
+  python -m unittest discover -s tests -v
 ```
+
+GPU 테스트는 CPU fixture와 프로세스를 공유하므로 위 명령처럼 Python 시작 전에 `CUBLAS_WORKSPACE_CONFIG`를 설정합니다. 테스트 모듈도 CUDA opt-in 실행에 한해 unset 값을 `:4096:8`로 초기화하며 기존 설정을 덮어쓰지 않습니다.
 
 기본 테스트는 배정 검사 순서·동기화·실패 기록·42개 고정 소스를 확인한다. 실제 torch CPU 테스트는 원래 코드와 가중치/상태/평가 동일성, optimizer 체크포인트, 중단·재개와 원래 모듈 비변경을 확인한다. GPU 테스트는 GPU L1 업데이트, CPU→GPU→CPU 체크포인트/Adam 복원과 GPU benchmark를 실행한다. CPU CI 통과는 GPU 호환성 통과가 아니다.

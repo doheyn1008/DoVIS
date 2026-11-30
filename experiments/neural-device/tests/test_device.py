@@ -15,6 +15,16 @@ from device_lab.backend import bind
 from device_lab.runtime import Runtime, validate_device, write_report
 
 
+def setUpModule():
+    # CPU fixtures and CUDA integration share this unittest process. Install
+    # the deterministic workspace before any fixture can initialize CUDA.
+    if os.environ.get("DOVIS_TEST_CUDA") == "1":
+        workspace = os.environ.get("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        setting = patch.dict(os.environ, {"CUBLAS_WORKSPACE_CONFIG": workspace})
+        setting.start()
+        unittest.addModuleCleanup(setting.stop)
+
+
 class PolicyTests(unittest.TestCase):
     def test_explicit_cpu_default_and_allocation_local_cuda(self):
         self.assertEqual(Runtime().requested, "cpu")

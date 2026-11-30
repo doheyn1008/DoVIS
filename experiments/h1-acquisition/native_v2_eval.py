@@ -1,4 +1,6 @@
 """Score the 12 fixed final checkpoints on the v2 native partition only."""
+from uuid import uuid4
+
 from native_v2 import FORMAT, SCOPE, load_checkpoint, location, locked, model_for, read_json
 from run_smoke import file_sha, require, write_json
 
@@ -82,6 +84,7 @@ def score(runtime, model, scenes, probes, language, prepared, plan):
 
 
 def evaluate(root, runtime, identity, config, historical, prior, prepared, plan, scenes):
+    from h1_device import write_final_report
     from mutual_lab import development_world as world
     from mutual_lab.spatial_prior import spatial_prior_hash
     torch = runtime.torch
@@ -122,8 +125,7 @@ def evaluate(root, runtime, identity, config, historical, prior, prepared, plan,
                     recorded = {"format": FORMAT, **SCOPE, "source": source, "status": "completed", **result}
                     write_json(path, recorded)
                 except BaseException as error:
-                    from uuid import uuid4
-                    write_json(directory / f"{folder.name}-failed-{uuid4().hex}.json",
+                    write_final_report(directory / f"{folder.name}-failed-{uuid4().hex}.json",
                                {"format": FORMAT, **SCOPE, "source": source,
                                 "status": "failed", "error": f"{type(error).__name__}: {error}"})
                     raise

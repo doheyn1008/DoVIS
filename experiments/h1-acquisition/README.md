@@ -84,6 +84,26 @@ gpu-run --gpus 1 --time 01:00:00 \
   --language ko --replica 0 --seconds 3300
 ```
 
+한 번에 두 작업을 배정받을 수 있다면 같은 `ROOT`를 설정한 두 터미널에서 아래 함수와 각 작업 목록을 실행합니다. 각 목록은 순차 실행하며 작업이 실패하거나 시간 제한에 닿으면 그 목록만 멈춥니다.
+
+```bash
+run_cells() {
+  local cell
+  for cell in "$@"; do
+    gpu-run --gpus 1 --time 01:00:00 \
+      env CUBLAS_WORKSPACE_CONFIG=:4096:8 \
+      python native_v2.py train --device cuda --allocated-gpu --output "$ROOT" \
+      --language "${cell%-*}" --replica "${cell##*-}" --seconds 3300 || return
+  done
+}
+
+# 첫 터미널
+run_cells ko-0 ja-0 en-0 es-0 ko-1 ja-1
+
+# 둘째 터미널
+run_cells en-1 es-1 ko-2 ja-2 en-2 es-2
+```
+
 `cells/ko-r0/` 아래에서 `latest.json`이 SHA256을 검증할 마지막 체크포인트를 가리킵니다. 200스텝마다 모델·Adam·CPU/CUDA 및 표집 RNG·스트림 해시를 게시합니다. `attempt-*.json`은 시도 상태, `training.json`은 게시한 구간의 동기화된 wall time·처리량·GPU peak allocated/reserved 메모리를 기록합니다. 처리량에는 표집·PNG 특징 처리·스트림 해시가 포함됩니다. 체크포인트 저장과 평가는 측정 구간에서 제외합니다. 3,300초는 할당 종료에 앞서 저장할 시간을 남기는 구간 기본값입니다.
 
 시간 제한 또는 종료 뒤에는 같은 환경·출력 경로·언어·replica로 기존 명령에 `--resume`을 붙입니다. 마지막으로 게시된 업데이트부터 이어가며 완료한 9,600스텝 체크포인트에서 추가 학습을 수행하지 않습니다. 갑작스러운 종료로 `running`만 남아도 잠금이 풀린 뒤 마지막 정상 포인터부터 이어갑니다. prior 단계에는 중간 저장이 없으므로 실패 결과를 보존하고 모델 학습 시작 전에 원인을 확인합니다.

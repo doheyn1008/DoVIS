@@ -117,7 +117,7 @@ def execution_key(runtime, config, prepared, prior, historical):
             "model_profile_sha256": value_sha(historical["model_profile"]),
             "prior_sha256": prior["_bundle_sha256"], "execution": execution_identity(runtime),
             "source_sha256": {path.name: file_sha(path) for path in
-                              (Path(__file__), HERE / "h1_device.py", HERE / "native_preflight.py",
+                              (Path(__file__), HERE / "h1_device.py", HERE / "native_preflight.py", HERE / "run_smoke.py",
                                HERE / "native_v2_eval.py",
                                HERE.parent / "neural-device/device_lab/runtime.py",
                                HERE.parent / "neural-device/device_lab/backend.py")}}
@@ -179,6 +179,7 @@ def training_update(torch, model, optimizer, batch, selected):
 
 
 def train_cell(directory, runtime, identity, config, historical, request, prior, scenes, cell, *, resume, seconds):
+    from h1_device import write_final_report
     from mutual_lab.development_world import make_examples, render_scene
     from mutual_lab.fit_distractors import build_fit_catalog, make_training_examples
     from mutual_lab.neural import digest
@@ -234,6 +235,7 @@ def train_cell(directory, runtime, identity, config, historical, request, prior,
 
     if not resume:
         checkpoint()
+    last_published_step = step
     final = cell["fixed_final_step"]
     if step == final:
         report = {"format": FORMAT, **SCOPE, "cell": cell, "execution": runtime.describe(),
@@ -274,6 +276,7 @@ def train_cell(directory, runtime, identity, config, historical, request, prior,
                             "steps_per_second": (step - first) / wall, "last_loss": loss,
                             "peak_allocated_bytes": peak, "peak_reserved_bytes": reserved})
             checkpoint()
+            last_published_step = step
         status["status"] = "completed" if step == final else "time_limit"
         report = {**status, "step": step, "stream_sha256": stream_hash, "timings": timings,
                   "negative_exposures": dict(negative_counts), "prior_sha256": frozen_prior}
@@ -284,8 +287,8 @@ def train_cell(directory, runtime, identity, config, historical, request, prior,
                       error=f"{type(exc).__name__}: {exc}")
         raise
     finally:
-        status["last_published_step"] = read_json(latest)["step"]
-        write_json(attempt, status)
+        status["last_published_step"] = last_published_step
+        write_final_report(attempt, status)
 
 
 def install_stop_handler():

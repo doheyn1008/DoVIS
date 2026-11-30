@@ -10,7 +10,7 @@ if str(DEVICE_LAB) not in sys.path:
     sys.path.insert(0, str(DEVICE_LAB))
 
 from device_lab.backend import cpu_tree
-from device_lab.runtime import Runtime
+from device_lab.runtime import Runtime, write_final_report
 
 
 def runtime_for(device="cpu", *, allocated_gpu=False):

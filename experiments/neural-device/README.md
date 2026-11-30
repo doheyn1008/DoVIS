@@ -6,7 +6,7 @@
 
 ## 환경과 검증 범위
 
-사용자 제공 Reboot 환경: Ubuntu Server26.04.1, RTX2080Ti11GB×2(SM7.5), i7-13700KF, RAM64GB, 드라이버595.99.02, 기본 Python3.14.4, uv0.13.8. SSH·배정/반환·clone·CPU demo 저장은 사용자가 확인했다. **이 PR에서 Reboot 또는 실제 GPU의 동작·속도는 확인하지 않았다.**
+사용자 제공 Reboot 환경: Ubuntu Server26.04.1, RTX2080Ti11GB×2(SM7.5), i7-13700KF, RAM64GB, 드라이버595.99.02, 기본 Python3.14.4, uv0.13.8. SSH·배정/반환·clone·CPU demo 저장은 사용자가 확인했다. RTX 2080 Ti 단일 GPU의 실제 벤치마크와 CUDA 통합 테스트 결과는 [PR #12의 Reboot 검증 기록](https://github.com/doheyn1008/DoVIS/pull/12)에 있습니다.
 
 `nvidia-smi`의 CUDA13.2는 드라이버가 지원하는 CUDA 상한이며 설치된 toolkit이나 PyTorch 빌드를 뜻하지 않는다. PyTorch 공식 릴리스 표에2.15의 Python3.14 및 CUDA13.2/Turing7.5가 포함돼 있다. 이는 설치 후보의 근거이며 이 서버의 검증 결과는 아니다. `doctor`가 실제 torch/CUDA/cuDNN/빌드 아키텍처와 할당 GPU의 GRU forward/backward를 확인한다.
 

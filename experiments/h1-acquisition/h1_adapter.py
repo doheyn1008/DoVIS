@@ -7,6 +7,7 @@ Only PNG bytes and an observed utterance enter an update; no Scene is accepted.
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
 import hashlib
 import math
 from pathlib import Path
@@ -43,6 +44,18 @@ def _png(value):
 def _caches(model):
     return {name: value for name, value in vars(model).items()
             if name.endswith("_cache") and isinstance(value, dict)}
+
+
+@contextmanager
+def _understanding_training(understanding):
+    modes = [(module, module.training) for module in understanding.modules()]
+    try:
+        # cuDNN needs a training-mode forward to retain the RNN backward state.
+        understanding.train()
+        yield
+    finally:
+        for module, training in modes:
+            module.training = training
 
 
 class H1DevelopmentLearner:
@@ -219,7 +232,7 @@ class H1DevelopmentLearner:
             for _ in range(updates):
                 shuffled = list(choices); self.rng.shuffle(shuffled)
                 batch = [{"text": peer_text, "choices": shuffled, "answer": shuffled.index(target_png)}, *native]
-                with isolate_rng(torch, self.device):
+                with isolate_rng(torch, self.device), _understanding_training(self.model.understanding):
                     torch.random.set_rng_state(self.torch_rng)
                     if self.cuda_rng is not None:
                         torch.cuda.set_rng_state(self.cuda_rng, self.device)

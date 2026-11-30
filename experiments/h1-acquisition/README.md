@@ -14,7 +14,7 @@
 
 ## 실행
 
-CPU Torch·NumPy·Pillow와 원본 `DoVIS-L1-H1-12-validated-models.zip`이 필요합니다. 이 ZIP의 SHA와 내부 두 모델·prior·sidecar·blueprint를 확인한 뒤 새 출력 디렉터리에 필요한 파일만 풉니다. 다른 모델을 끼워 넣거나 원본을 덮어쓰지 않습니다.
+CPU Torch·NumPy·Pillow와 원본 `DoVIS-L1-H1-12-validated-models.zip` 또는 아래의 고정 Actions 산출물 세 개가 필요합니다. 원본 ZIP 경로는 ZIP 전체의 SHA와 내부 두 모델·prior·sidecar·blueprint를 확인합니다. 각 실행은 새 출력 디렉터리에 필요한 파일만 풉니다.
 
 ```bash
 python run_smoke.py --models-zip /path/to/DoVIS-L1-H1-12-validated-models.zip \
@@ -48,7 +48,35 @@ gpu-run --gpus 1 --time 01:00:00 \
   --revision "$REVISION" --output /path/to/durable-results/h1-cuda-smoke
 ```
 
+L2 역전파 중에는 이해부만 학습 모드로 두고, 생성기와 시각 경로의 평가 모드 및 동결 상태를 유지합니다. 업데이트가 성공하거나 실패하면 이해부의 기존 모드를 복원합니다. 고정 H1 이해 GRU의 dropout은 0입니다.
+
 `summary.json`에 CUDA 장치와 실행 환경, 네 조건의 결과, aligned 16→32회 재개의 상태 일치 여부를 기록합니다.
+
+### 원본 전달 ZIP 없이 Actions 산출물로 실행
+
+[원래 H1 학습 실행](https://github.com/doheyn1008/DoVIS/actions/runs/43674421396)의 attempt 1에서 생성한 아래 **원본 Actions ZIP 세 개**를 같은 디렉터리에 지정된 이름으로 저장합니다. GitHub 로그인 후 산출물 링크에서 내려받거나 GitHub CLI의 `gh api repos/doheyn1008/DoVIS/actions/artifacts/ID/zip` 출력을 파일에 저장합니다.
+
+| GitHub Actions 산출물 | 로컬 파일 이름 |
+| --- | --- |
+| [한국어 replica 0](https://github.com/doheyn1008/DoVIS/actions/runs/43674421396/artifacts/14146575902) | `dovis-h1-actions-ko-r0.zip` |
+| [일본어 replica 0](https://github.com/doheyn1008/DoVIS/actions/runs/43674421396/artifacts/14145613312) | `dovis-h1-actions-ja-r0.zip` |
+| [공통 prior와 run context](https://github.com/doheyn1008/DoVIS/actions/runs/43674421396/artifacts/14146095617) | `dovis-h1-actions-input.zip` |
+
+검증기는 각 Actions ZIP 전체의 SHA256, 고정 계획의 SHA256, 두 final-9600 가중치·사이드카·각 설정 파일과 공통 prior·사이드카의 SHA256을 모두 확인합니다. 학습 커밋, 실행 번호·attempt, H1 factory와 첫 초기화 블록도 확인합니다. 입력 파일을 다시 압축하지 않고 다운로드한 ZIP 바이트를 그대로 사용합니다. GPU 없이 검증한 뒤 같은 디렉터리를 smoke에 전달할 수 있습니다.
+
+```bash
+ACTIONS="$HOME/dovis-inputs/h1-actions"
+python h1_actions_inputs.py --artifacts "$ACTIONS"
+
+REVISION="$(git rev-parse HEAD)"
+gpu-run --gpus 1 --time 01:00:00 \
+  env CUBLAS_WORKSPACE_CONFIG=:4096:8 \
+  python run_smoke.py --device cuda --allocated-gpu \
+  --actions-artifacts "$ACTIONS" --revision "$REVISION" \
+  --output /path/to/durable-results/h1-cuda-smoke-actions
+```
+
+실행 결과의 `input-provenance.json`에 어떤 Actions ZIP과 멤버를 검증했는지 기록합니다. 두 모델과 공통 prior의 바이트, 네 조건, 시드, 평가 지점과 재개 기준은 그대로입니다. 테스트와 smoke는 모두 통과한 뒤에 v2 본학습을 시작합니다.
 
 ## 후속: 점수 없는 모국어 평가 입장 검사
 

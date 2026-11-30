@@ -165,6 +165,41 @@ class H1AdapterTests(unittest.TestCase):
         self.assertEqual(full.state_digest(), restored.state_digest())
         self.assertEqual(full.emit(self.pngs[0]), restored.emit(self.pngs[0]))
 
+    def test_l2_gru_trains_only_during_update_and_restores_modes_on_error(self):
+        from unittest.mock import patch
+        from mutual_lab.neural import nn
+
+        learner = self.learner()
+        model = learner.model
+        gru = model.understanding.base.gru
+        model.understanding.query.train()  # Model-wide eval with a pre-existing child override.
+        modes = [module.training for module in model.modules()]
+        self.assertEqual(gru.dropout, 0)
+        self.assertFalse(any(isinstance(module, nn.Dropout) for module in model.understanding.modules()))
+        observed = []
+
+        def record_modes(_module, _inputs):
+            observed.append((gru.training, model.training, model.producer.training,
+                             model.visual_encoder.training))
+
+        hook = gru.register_forward_pre_hook(record_modes)
+        text = "The square is left of the circle."
+        try:
+            learner.predict(text, self.pngs)
+            learner.update(text, self.pngs[0], self.pngs[1:])
+            self.assertEqual(modes, [module.training for module in model.modules()])
+            before = learner.state_digest()
+            with patch.object(learner.optimizer, "step", side_effect=RuntimeError("update failed")), \
+                 self.assertRaisesRegex(RuntimeError, "update failed"):
+                learner.update(text, self.pngs[0], self.pngs[1:])
+            self.assertEqual(before, learner.state_digest())
+            self.assertEqual(modes, [module.training for module in model.modules()])
+            learner.predict(text, self.pngs)
+        finally:
+            hook.remove()
+        self.assertEqual(observed, [(False, False, False, False), (True, False, False, False),
+                                    (True, False, False, False), (False, False, False, False)])
+
     @unittest.skipUnless(os.environ.get("DOVIS_TEST_H1_CUDA") == "1", "requires one allocated CUDA GPU")
     def test_cuda_training_inference_and_exact_continuation(self):
         from h1_device import runtime_for
@@ -213,8 +248,15 @@ class H1AdapterTests(unittest.TestCase):
             return native_v2.train_cell(directory, runtime, identity, config, historical, request,
                                         self.bundle, self.scenes, cell, resume=resume, seconds=120)
 
-        update = native_v2.training_update
-        with patch.object(native_v2, "CHECKPOINT_EVERY", 1):
+        original_update = native_v2.training_update
+
+        def update(torch, model, optimizer, batch, selected):
+            self.assertTrue(model.understanding.base.gru.training)
+            self.assertTrue(model.producer.gru.training)
+            self.assertFalse(model.visual_encoder.training)
+            return original_update(torch, model, optimizer, batch, selected)
+
+        with patch.object(native_v2, "CHECKPOINT_EVERY", 1), patch.object(native_v2, "training_update", update):
             self.assertEqual(run(full)["status"], "completed")
             calls = iter((False, False, True))
             def stop(*args):

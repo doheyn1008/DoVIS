@@ -9,12 +9,31 @@ import unittest
 
 from prepare_pilot import prepare, reject_near_duplicates
 from run_pilot import load_tokens, run
+from comparison_schedule import STEPS, TOPICS, WIDTH, choose, load_schedule
 
 
 REFERENCE = Path(__file__).resolve().parent / "language-screen-reference.jsonl"
 
 
 class PilotTests(unittest.TestCase):
+    def test_comparison_order_is_frozen_and_rejects_overlaps(self):
+        train = [(index * WIDTH, f"t{index // 8}", TOPICS[(index // 8) % 4]) for index in range(600)]
+        dev = [(index * WIDTH, f"d{index // 2}", TOPICS[(index // 2) % 4]) for index in range(96)]
+        selected, panel = choose(train, dev)
+        self.assertEqual((len(selected), len(panel)), (512, 64))
+        self.assertEqual((selected, panel), choose(train, dev))
+        spec = {"schema_version": 1, "receipt_sha256": "evidence", "checkpoints": list(STEPS),
+                "context": 256, "accumulate": 4, "seed": 17, "train": selected, "dev": panel}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "schedule.json"
+            path.write_text(json.dumps(spec), encoding="utf-8")
+            accepted, _ = load_schedule(path, "evidence", len(train) * WIDTH, len(dev) * WIDTH)
+            self.assertEqual([tuple(row) for row in accepted["train"]], selected)
+            spec["dev"][1] = (spec["dev"][0][0] + 1, *spec["dev"][1][1:])
+            path.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Overlapping dev"):
+                load_schedule(path, "evidence", len(train) * WIDTH, len(dev) * WIDTH)
+
     def test_near_duplicates_are_rejected_across_splits(self):
         pattern = "사과 우산 겨울 감자 여름 보리 새벽 가지 오후 저녁 주말 다시 종이 물결 도시 바구니"
         with self.assertRaisesRegex(ValueError, "Near-duplicate"):

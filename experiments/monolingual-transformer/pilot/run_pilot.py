@@ -46,7 +46,7 @@ def load_tokens(prepared, receipt):
     return result
 
 
-def run(prepared, output, *, steps, device, allocated_gpu):
+def run(prepared, output, *, steps, device, allocated_gpu, schedule_path=None):
     raw_receipt = (prepared / "pilot-receipt.json").read_bytes()
     receipt = json.loads(raw_receipt)
     splits = load_tokens(prepared, receipt)
@@ -59,7 +59,21 @@ def run(prepared, output, *, steps, device, allocated_gpu):
     from dovis_lm.profiles import PROFILES
 
     runtime = Runtime(device, allocated_gpu=allocated_gpu)
-    selected = random.Random(SEED).sample(range(windows), steps * ACCUMULATE)
+    receipt_sha = hashlib.sha256(raw_receipt).hexdigest()
+    schedule_sha = None
+    if schedule_path is None:
+        selected = [index * width for index in random.Random(SEED).sample(range(windows), steps * ACCUMULATE)]
+        dev_offsets = [index * width for index in range(min(64, len(splits["dev"]) // width))]
+        milestones = set(range(32, steps + 1, 32)) | {steps}
+    else:
+        from comparison_schedule import load_schedule
+
+        schedule, schedule_sha = load_schedule(schedule_path, receipt_sha, len(splits["train"]), len(splits["dev"]))
+        milestones = set(schedule["checkpoints"])
+        if steps != max(milestones):
+            raise ValueError("The comparison requires its single 128-step run")
+        selected = [row[0] for row in schedule["train"]]
+        dev_offsets = [row[0] for row in schedule["dev"]]
     output.mkdir(parents=True, exist_ok=False)
     report_path = output / "report.json"
     report = {
@@ -67,9 +81,11 @@ def run(prepared, output, *, steps, device, allocated_gpu):
         "seed": SEED, "requested_device": device, "precision": "fp32", "context": CONTEXT,
         "micro_batch": 1, "accumulate": ACCUMULATE, "step_limit": steps, "steps_completed": 0,
         "learning_rate": LEARNING_RATE, "gradient_clip": 1.0, "metrics": [],
-        "receipt_sha256": hashlib.sha256(raw_receipt).hexdigest(),
+        "receipt_sha256": receipt_sha,
         "source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     }
+    if schedule_sha is not None:
+        report.update(schedule_sha256=schedule_sha, evaluation_steps=[0, *sorted(milestones)])
     write_final_report(report_path, report)
     try:
         runtime.configure()
@@ -85,22 +101,21 @@ def run(prepared, output, *, steps, device, allocated_gpu):
             model = Decoder(PROFILES["10m"], CONTEXT).to(target)
         optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, foreach=False, fused=False)
 
-        def window_loss(tokens, index):
-            sequence = torch.tensor(tokens[index * width:(index + 1) * width],
+        def window_loss(tokens, start):
+            sequence = torch.tensor(tokens[start:start + width],
                                     dtype=torch.long, device=target).unsqueeze(0)
             return F.cross_entropy(model(sequence[:, :-1]).flatten(0, 1), sequence[:, 1:].flatten())
 
         def dev_loss():
             model.eval()
-            count = min(64, len(splits["dev"]) // width)
             try:
                 with torch.inference_mode():
-                    losses = [float(window_loss(splits["dev"], index)) for index in range(count)]
+                    losses = [float(window_loss(splits["dev"], start)) for start in dev_offsets]
             finally:
                 model.train()
             if not all(math.isfinite(value) for value in losses):
                 raise RuntimeError("Nonfinite development loss")
-            return sum(losses) / count, count * CONTEXT
+            return sum(losses) / len(dev_offsets), len(dev_offsets) * CONTEXT
 
         baseline, dev_tokens = dev_loss()
         report.update(dev_tokens=dev_tokens, metrics=[{"step": 0, "dev_loss": baseline}])
@@ -122,7 +137,7 @@ def run(prepared, output, *, steps, device, allocated_gpu):
             training_seconds += time.perf_counter() - began
             report["steps_completed"] = step
             interval_steps += 1
-            if step % 32 == 0 or step == steps:
+            if step in milestones:
                 heldout, _ = dev_loss()
                 report["metrics"].append({"step": step, "train_loss": interval_total / (interval_steps * ACCUMULATE),
                                           "dev_loss": heldout})
@@ -159,6 +174,7 @@ if __name__ == "__main__":
     cli.add_argument("--steps", type=int, required=True)
     cli.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     cli.add_argument("--allocated-gpu", action="store_true")
+    cli.add_argument("--schedule", type=Path, help="Frozen 128-step training order and held-out panel")
     opts = cli.parse_args()
     print(json.dumps(run(opts.prepared, opts.output, steps=opts.steps, device=opts.device,
-                         allocated_gpu=opts.allocated_gpu), indent=2))
+                         allocated_gpu=opts.allocated_gpu, schedule_path=opts.schedule), indent=2))

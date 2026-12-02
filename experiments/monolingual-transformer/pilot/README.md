@@ -57,3 +57,9 @@ gpu-run --gpus 1 --time 00:15:00 \
 ## 검수 완료된 8스텝 입력
 
 [한국어 코퍼스 검수 기록](reviews/ko-wikipedia-review.md)에 채택 문단의 출처와 SHA256, 토크나이저와 train/dev 입력 수를 기록했습니다.
+
+## 확대 코퍼스 학습량 비교
+
+`collect_expansion.py`는 작업 #68의 문서 계열을 제외하고 생활·교통·문화·자연의 한국어 위키백과 리비전을 고정합니다. `publish_expansion.py`는 공개 출처 및 본문 검사와 실제 표본 검수 기록의 해시를 확인한 후 학습·개발을 문서 계열 단위로 만듭니다. 작업 #68 토크나이저는 자료 분량을 가늠하는 데만 쓰고, 새 모델은 `prepare_pilot.py`가 확대 학습 분할에 맞춰 fit한 새 토크나이저를 사용합니다. [MediaWiki 요청 지침](https://www.mediawiki.org/wiki/API:Etiquette)
+
+`comparison_schedule.py`는 분할별 토큰을 문서 계열에서 다시 재현하고, 학습용 512개 블록의 순서와 주제마다 16개씩 총 64개 개발 블록을 고정합니다. `run_pilot.py --steps 128 --schedule /path/to/schedule.json`은 seed 17, FP32, context 256, accumulation 4로 한 번 실행하고 같은 개발 패널을 0·8·32·64·128스텝에서 평가합니다. 일정과 데이터 해시가 일치해야 실행됩니다.

@@ -1,0 +1,163 @@
+{
+  "language": "ko",
+  "source": "Korean Wikipedia",
+  "license": "CC BY-SA 4.0",
+  "pages": [
+    {
+      "page_id": 5144,
+      "title": "도서관",
+      "revision": 41076656,
+      "split": "train"
+    },
+    {
+      "page_id": 5662,
+      "title": "별자리",
+      "revision": 41406246,
+      "split": "train"
+    },
+    {
+      "page_id": 6160,
+      "title": "한강",
+      "revision": 42027587,
+      "split": "train"
+    },
+    {
+      "page_id": 7175,
+      "title": "악기",
+      "revision": 42301008,
+      "split": "train"
+    },
+    {
+      "page_id": 8037,
+      "title": "곰",
+      "revision": 42535908,
+      "split": "train"
+    },
+    {
+      "page_id": 13936,
+      "title": "눈 (날씨)",
+      "revision": 42901257,
+      "split": "train"
+    },
+    {
+      "page_id": 36072,
+      "title": "소나무",
+      "revision": 42635437,
+      "split": "train"
+    },
+    {
+      "page_id": 38996,
+      "title": "계절",
+      "revision": 42094758,
+      "split": "train"
+    },
+    {
+      "page_id": 39416,
+      "title": "구름",
+      "revision": 42741518,
+      "split": "train"
+    },
+    {
+      "page_id": 40854,
+      "title": "화산",
+      "revision": 42855762,
+      "split": "train"
+    },
+    {
+      "page_id": 45989,
+      "title": "자전거",
+      "revision": 42823522,
+      "split": "train"
+    },
+    {
+      "page_id": 64502,
+      "title": "김밥",
+      "revision": 42855373,
+      "split": "dev"
+    },
+    {
+      "page_id": 66370,
+      "title": "책",
+      "revision": 42784449,
+      "split": "train"
+    },
+    {
+      "page_id": 71589,
+      "title": "제주도",
+      "revision": 42708861,
+      "split": "train"
+    },
+    {
+      "page_id": 80105,
+      "title": "지도",
+      "revision": 42798502,
+      "split": "train"
+    },
+    {
+      "page_id": 82967,
+      "title": "추석",
+      "revision": 42589198,
+      "split": "train"
+    },
+    {
+      "page_id": 87304,
+      "title": "사과",
+      "revision": 42867498,
+      "split": "train"
+    },
+    {
+      "page_id": 94686,
+      "title": "시계",
+      "revision": 42680761,
+      "split": "dev"
+    },
+    {
+      "page_id": 106147,
+      "title": "대중교통",
+      "revision": 41743375,
+      "split": "train"
+    },
+    {
+      "page_id": 108475,
+      "title": "민들레",
+      "revision": 40628123,
+      "split": "dev"
+    },
+    {
+      "page_id": 114936,
+      "title": "목도리",
+      "revision": 39051363,
+      "split": "dev"
+    },
+    {
+      "page_id": 147529,
+      "title": "우산과 양산",
+      "revision": 42905320,
+      "split": "train"
+    },
+    {
+      "page_id": 215899,
+      "title": "강수",
+      "revision": 42411777,
+      "split": "dev"
+    },
+    {
+      "page_id": 262248,
+      "title": "소나기",
+      "revision": 40437242,
+      "split": "train"
+    },
+    {
+      "page_id": 365509,
+      "title": "장마",
+      "revision": 42539299,
+      "split": "train"
+    },
+    {
+      "page_id": 632549,
+      "title": "비옷",
+      "revision": 42629645,
+      "split": "dev"
+    }
+  ]
+}

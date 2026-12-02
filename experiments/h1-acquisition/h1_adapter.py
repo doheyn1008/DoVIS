@@ -7,10 +7,13 @@ Only PNG bytes and an observed utterance enter an update; no Scene is accepted.
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
 import hashlib
 import math
 from pathlib import Path
 import random
+
+from h1_device import cpu_tree, execution_identity, isolate_rng, place_h1
 
 
 FORMAT = "h1-development-acquisition-v1"
@@ -43,6 +46,18 @@ def _caches(model):
             if name.endswith("_cache") and isinstance(value, dict)}
 
 
+@contextmanager
+def _understanding_training(understanding):
+    modes = [(module, module.training) for module in understanding.modules()]
+    try:
+        # cuDNN needs a training-mode forward to retain the RNN backward state.
+        understanding.train()
+        yield
+    finally:
+        for module, training in modes:
+            module.training = training
+
+
 class H1DevelopmentLearner:
     """Continue only H1's understanding weights in an excluded pilot.
 
@@ -54,7 +69,7 @@ class H1DevelopmentLearner:
     @classmethod
     def from_checkpoint(cls, checkpoint, prior, *, allow_development_training=False,
                         language=None, learning_rate=.001, seed=89007,
-                        reset_understanding=False):
+                        reset_understanding=False, runtime=None):
         _require(allow_development_training is True, "Explicit development-training opt-in is required")
         _require(type(reset_understanding) is bool, "reset_understanding must be boolean")
         _integer(seed, "seed")
@@ -84,6 +99,9 @@ class H1DevelopmentLearner:
         model.understanding.requires_grad_(True)
         model.eval()
         self = cls.__new__(cls)
+        self.device = runtime.device if runtime is not None else torch.device("cpu")
+        if runtime is not None:
+            place_h1(model, runtime)
         self.model = model
         self.language = metadata["language"]
         self.options = {"learning_rate": float(learning_rate), "seed": seed,
@@ -95,12 +113,15 @@ class H1DevelopmentLearner:
             "language": self.language, "l1_step": metadata["step"],
             "verified_model_sources": copy.deepcopy(metadata["verified_source_sha256"]),
             "initial_model_sha256": digest(model.state_dict())}
+        if self.device.type == "cuda":
+            self.bindings["execution"] = execution_identity(runtime)
+            self.bindings["device_adapter_source_sha256"] = _sha(Path(__file__).with_name("h1_device.py"))
         self.optimizer = torch.optim.Adam(model.understanding.parameters(), lr=float(learning_rate))
         self._optimizer_groups = copy.deepcopy(self.optimizer.state_dict()["param_groups"])
         self.rng = random.Random(seed)
-        with torch.random.fork_rng():
-            torch.manual_seed(seed)
-            self.torch_rng = torch.random.get_rng_state().clone()
+        self.torch_rng = torch.Generator(device="cpu").manual_seed(seed).get_state()
+        self.cuda_rng = (torch.Generator(device=self.device).manual_seed(seed).get_state()
+                         if self.device.type == "cuda" else None)
         self._counters = {name: 0 for name in ("exposures", "updates", "characters", "bytes_received",
             "input_units", "training_sequence_units", "native_replay_exposures")}
         self._frozen = self._frozen_digest()
@@ -135,7 +156,7 @@ class H1DevelopmentLearner:
         _require(isinstance(pngs, (list, tuple)) and pngs, "Supply a nonempty PNG pool")
         pngs = [_png(png) for png in pngs]
         before = self.state_digest()
-        with torch.no_grad(), torch.random.fork_rng():
+        with torch.no_grad(), isolate_rng(torch, self.device):
             for png in pngs:
                 self.model.visual([png]); self.model.visual_grid([png])
                 self.model.understanding_objects([png]); self.model.producer_visual([png])
@@ -148,7 +169,7 @@ class H1DevelopmentLearner:
         before = self.state_digest()
         cache = copy.deepcopy(_caches(self.model))
         try:
-            with torch.no_grad(), torch.random.fork_rng():
+            with torch.no_grad(), isolate_rng(torch, self.device):
                 result = operation()
         finally:
             for name, values in cache.items():
@@ -211,8 +232,10 @@ class H1DevelopmentLearner:
             for _ in range(updates):
                 shuffled = list(choices); self.rng.shuffle(shuffled)
                 batch = [{"text": peer_text, "choices": shuffled, "answer": shuffled.index(target_png)}, *native]
-                with torch.random.fork_rng():
+                with isolate_rng(torch, self.device), _understanding_training(self.model.understanding):
                     torch.random.set_rng_state(self.torch_rng)
+                    if self.cuda_rng is not None:
+                        torch.cuda.set_rng_state(self.cuda_rng, self.device)
                     self.optimizer.zero_grad(set_to_none=True)
                     loss = self.model.grounding_loss(batch)
                     _require(bool(torch.isfinite(loss).item()), "Nonfinite acquisition loss")
@@ -220,6 +243,8 @@ class H1DevelopmentLearner:
                     nn.utils.clip_grad_norm_(self.model.understanding.parameters(), 1., error_if_nonfinite=True)
                     self.optimizer.step()
                     self.torch_rng = torch.random.get_rng_state().clone()
+                    if self.cuda_rng is not None:
+                        self.cuda_rng = torch.cuda.get_rng_state(self.device)
                 self._counters["updates"] += 1
                 self._counters["native_replay_exposures"] += len(native)
                 self._counters["training_sequence_units"] += sum(len(self.model.tokenizer.encode(x["text"])) for x in batch)
@@ -233,11 +258,15 @@ class H1DevelopmentLearner:
         return {**SCOPE, "losses": losses, "counters": self.counters()}
 
     def state_dict(self):
-        return copy.deepcopy({"format": FORMAT, **SCOPE, "bindings": self.bindings,
+        from mutual_lab.neural import torch
+        state = {"format": FORMAT, **SCOPE, "bindings": self.bindings,
             "options": self.options, "language": self.language, "weights": self.model.state_dict(),
             "optimizer": self.optimizer.state_dict(), "rng": self.rng.getstate(),
             "torch_rng": self.torch_rng, "counters": self._counters,
-            "feature_caches": _caches(self.model), "frozen_sha256": self._frozen})
+            "feature_caches": _caches(self.model), "frozen_sha256": self._frozen}
+        if self.cuda_rng is not None:
+            state["cuda_rng"] = self.cuda_rng
+        return copy.deepcopy(cpu_tree(state, torch))
 
     def state_digest(self):
         from mutual_lab.neural import digest
@@ -290,7 +319,11 @@ class H1DevelopmentLearner:
         check_rng = random.Random()
         try:
             check_rng.setstate(state["rng"])
-            generator = torch.Generator(); generator.set_state(state["torch_rng"])
+            torch.Generator(device="cpu").set_state(state["torch_rng"])
+            if self.cuda_rng is not None:
+                torch.Generator(device=self.device).set_state(state["cuda_rng"])
+            else:
+                _require("cuda_rng" not in state, "CPU snapshot cannot carry a CUDA RNG")
         except (TypeError, ValueError, RuntimeError, KeyError, IndexError) as exc:
             raise ValueError("Invalid acquisition RNG state") from exc
         cache = state.get("feature_caches", {})
@@ -302,12 +335,16 @@ class H1DevelopmentLearner:
                      for k, v in values.items()), "Invalid frozen feature cache")
             _require(all(key in current_caches[name] and value.shape == current_caches[name][key].shape
                          and value.dtype == current_caches[name][key].dtype
-                         and torch.equal(value, current_caches[name][key]) for key, value in values.items()),
+                         and torch.equal(value.cpu(), current_caches[name][key].cpu()) for key, value in values.items()),
                      "Snapshot feature cache differs; prewarm the same canonical PNG pool before restore")
         self.model.load_state_dict(weights, strict=True)
         self.optimizer.load_state_dict(copy.deepcopy(optimizer))
         self.rng.setstate(state["rng"]); self.torch_rng = state["torch_rng"].clone()
+        if self.cuda_rng is not None:
+            self.cuda_rng = state["cuda_rng"].clone()
         self._counters = copy.deepcopy(counts)
         for name, values in cache.items():
-            getattr(self.model, name).clear(); getattr(self.model, name).update(copy.deepcopy(values))
+            restored = {key: value.to(current_caches[name][key].device).clone() for key, value in values.items()}
+            current_caches[name].clear()
+            current_caches[name].update(restored)
         self._verify_frozen()

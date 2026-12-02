@@ -283,12 +283,14 @@ def advance(learners, scenes, permutation, pngs, stream, condition, start, end):
     return logs
 
 
-def run(archive, plan_path, output, revision):
+def run(archive, plan_path, output, revision, *, runtime=None, actions_artifacts=None):
+    require((archive is None) != (actions_artifacts is None), "Select exactly one source of H1 model inputs")
     from h1_adapter import H1DevelopmentLearner
     from mutual_lab.config import ExperimentConfig
     from mutual_lab.development_world import grade_generation
     from mutual_lab.neural import configure_cpu
-    configure_cpu()
+    if runtime is None:
+        configure_cpu()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
@@ -308,10 +310,20 @@ def run(archive, plan_path, output, revision):
         require(plan["excluded_from_research"] is True and plan["eligible_for_fresh_experiment"] is False, "Plan must remain development-only")
         summary["plan_sha256"] = file_sha(plan_path)
         summary["source_verification"] = verify_core_sources(HERE / "configs/frozen-core-source-sha256.json")
-        summary["stage_source_sha256"] = {n: file_sha(HERE / n) for n in ("run_smoke.py", "h1_adapter.py")}
-        expected_learners = {l: {"replica": plan["replica"], "checkpoint_sha256": p["sha256"]}
-                             for l, p in plan["checkpoints"].items()}
-        paths = prepare_artifacts(archive, output / "inputs", expected_learners)
+        summary["stage_source_sha256"] = {n: file_sha(HERE / n)
+                                          for n in ("run_smoke.py", "h1_adapter.py", "h1_device.py")}
+        if runtime is not None:
+            summary["device_execution"] = runtime.describe()
+        if actions_artifacts is None:
+            expected_learners = {l: {"replica": plan["replica"], "checkpoint_sha256": p["sha256"]}
+                                 for l, p in plan["checkpoints"].items()}
+            paths = prepare_artifacts(archive, output / "inputs", expected_learners)
+        else:
+            from h1_actions_inputs import recover_actions_inputs, verify_archives_unchanged
+            paths, proof = recover_actions_inputs(actions_artifacts, plan_path, destination=output / "inputs")
+            summary["input_provenance"] = proof
+            summary["stage_source_sha256"]["h1_actions_inputs.py"] = file_sha(HERE / "h1_actions_inputs.py")
+            write_json(output / "input-provenance.json", proof)
         original_input_hashes = {str(p.relative_to(output)): file_sha(p) for p in set(
             p for values in paths.values() for p in values.values())}
         for language, p in paths.items():
@@ -328,7 +340,8 @@ def run(archive, plan_path, output, revision):
         def build(condition):
             learners = {l: H1DevelopmentLearner.from_checkpoint(paths[l]["checkpoint"], paths[l]["prior"],
                          allow_development_training=True, language=l, learning_rate=plan["optimizer"]["learning_rate"],
-                         seed=plan["seeds"]["learner"], reset_understanding=condition == "reset_understanding") for l in plan["languages"]}
+                         seed=plan["seeds"]["learner"], reset_understanding=condition == "reset_understanding",
+                         runtime=runtime) for l in plan["languages"]}
             for learner in learners.values():
                 learner.warm(list(pngs.values()))
             return learners
@@ -435,12 +448,16 @@ def run(archive, plan_path, output, revision):
             all_points.extend({**p, "condition": condition} for p in points)
             write_json(output / "summary.json", summary)
             del learners
-        require(file_sha(archive) == ARCHIVE_SHA256 and all(file_sha(output / p) == h for p, h in original_input_hashes.items()),
-                "Original model archive/checkpoint/prior/blueprint changed")
+        if actions_artifacts is None:
+            require(file_sha(archive) == ARCHIVE_SHA256, "Original model archive changed")
+            summary["models_archive_sha256"] = ARCHIVE_SHA256
+        else:
+            verify_archives_unchanged(actions_artifacts, proof)
+        require(all(file_sha(output / p) == h for p, h in original_input_hashes.items()),
+                "Original checkpoint/prior/blueprint changed")
         summary.update(status="completed", all_mechanistic_checks_passed=True,
                        original_input_files_sha256=original_input_hashes, original_input_bytes_unchanged=True,
                        model_quality_gain_required_for_smoke_pass=False,
-                       models_archive_sha256=ARCHIVE_SHA256,
                        limitations=["One fixed Korean/Japanese initialization block; no language-distance inference.",
                            "Fixed native speakers and contrastive PNG association; no adaptive clarification/accommodation.",
                            "L2-unexposed evaluation pairs were already used in L1 development.",
@@ -459,13 +476,20 @@ def run(archive, plan_path, output, revision):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--models-zip", type=Path, required=True)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--models-zip", type=Path)
+    inputs.add_argument("--actions-artifacts", type=Path)
     parser.add_argument("--plan", type=Path, default=HERE / "configs/development-smoke.json")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--revision", required=True, help="Public frozen preparation commit (40 hex)")
+    parser.add_argument("--device", default="cpu", help="cpu or an allocation-local CUDA device")
+    parser.add_argument("--allocated-gpu", action="store_true")
     args = parser.parse_args(argv)
     require(len(args.revision) == 40 and all(c in "0123456789abcdef" for c in args.revision), "Require a concrete preparation revision")
-    run(args.models_zip, args.plan, args.output, args.revision)
+    from h1_device import runtime_for
+    runtime = runtime_for(args.device, allocated_gpu=args.allocated_gpu)
+    run(args.models_zip, args.plan, args.output, args.revision,
+        runtime=runtime, actions_artifacts=args.actions_artifacts)
 
 
 if __name__ == "__main__":

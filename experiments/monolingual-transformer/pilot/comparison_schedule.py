@@ -105,6 +105,7 @@ def choose(train, dev):
 
 def create_schedule(manifest, reference, prepared, topics_path, output):
     import sentencepiece
+    from run_pilot import load_tokens
 
     manifest = manifest.resolve(strict=True)
     inventory = audit(manifest, language_reference=reference)
@@ -112,6 +113,7 @@ def create_schedule(manifest, reference, prepared, topics_path, output):
     receipt = json.loads(raw_receipt)
     if receipt["manifest_sha256"] != inventory["manifest_sha256"] or receipt["max_steps"] < STEPS[-1]:
         raise ValueError("Prepared data does not match an audited comparison manifest")
+    load_tokens(prepared, receipt)
     model_raw = (prepared / "tokenizer.model").read_bytes()
     if fingerprint(model_raw) != receipt["tokenizer_sha256"]:
         raise ValueError("Tokenizer changed after preparation")
@@ -135,8 +137,11 @@ def create_schedule(manifest, reference, prepared, topics_path, output):
     return schedule
 
 
-def load_schedule(path, receipt_sha, train_size, dev_size):
+def load_schedule(path, receipt_sha, train_size, dev_size, *, expected_sha256):
     raw = path.read_bytes()
+    actual_sha = fingerprint(raw)
+    if actual_sha != expected_sha256:
+        raise ValueError("Comparison schedule SHA256 differs from its approved digest")
     spec = json.loads(raw)
     if (spec.get("schema_version") != 1 or spec.get("receipt_sha256") != receipt_sha
             or spec.get("checkpoints") != list(STEPS) or spec.get("seed") != SEED
@@ -163,7 +168,7 @@ def load_schedule(path, receipt_sha, train_size, dev_size):
     if ({row[1] for row in spec["train"]} & {row[1] for row in spec["dev"]}
             or Counter(row[2] for row in spec["dev"]) != dict.fromkeys(TOPICS, DEV_PER_TOPIC)):
         raise ValueError("Comparison schedule mixes split families or unbalances the development panel")
-    return spec, fingerprint(raw)
+    return spec, actual_sha
 
 
 if __name__ == "__main__":

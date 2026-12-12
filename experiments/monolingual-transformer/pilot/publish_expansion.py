@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 
 from collect_expansion import reject
@@ -35,9 +36,9 @@ def load_pages(paths):
             family = f"kowiki-{page['page_id']}"
             if family in groups:
                 raise ValueError("Repeated page family across collection batches")
-            if (not page["reference"].endswith(f"?oldid={page['revision']}")
-                    or not page["reference"].startswith("https://ko.wikipedia.org/")
-                    or len(page["html_sha256"]) != 64 or page["topic"] not in TOPICS):
+            if (type(page["revision"]) is not int or page["revision"] < 1
+                    or page["reference"] != f"https://ko.wikipedia.org/w/index.php?oldid={page['revision']}"
+                    or not re.fullmatch(r"[0-9a-f]{64}", page["html_sha256"]) or page["topic"] not in TOPICS):
                 raise ValueError(f"Invalid source evidence for {family}")
             groups[family] = page
     return groups, source_hashes

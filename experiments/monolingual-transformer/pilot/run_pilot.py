@@ -46,7 +46,9 @@ def load_tokens(prepared, receipt):
     return result
 
 
-def run(prepared, output, *, steps, device, allocated_gpu, schedule_path=None):
+def run(prepared, output, *, steps, device, allocated_gpu, schedule_path=None, schedule_sha256=None):
+    if (schedule_path is None) != (schedule_sha256 is None):
+        raise ValueError("A comparison requires both the schedule and its approved SHA256")
     raw_receipt = (prepared / "pilot-receipt.json").read_bytes()
     receipt = json.loads(raw_receipt)
     splits = load_tokens(prepared, receipt)
@@ -68,7 +70,9 @@ def run(prepared, output, *, steps, device, allocated_gpu, schedule_path=None):
     else:
         from comparison_schedule import load_schedule
 
-        schedule, schedule_sha = load_schedule(schedule_path, receipt_sha, len(splits["train"]), len(splits["dev"]))
+        schedule, schedule_sha = load_schedule(
+            schedule_path, receipt_sha, len(splits["train"]), len(splits["dev"]), expected_sha256=schedule_sha256
+        )
         milestones = set(schedule["checkpoints"])
         if steps != max(milestones):
             raise ValueError("The comparison requires its single 128-step run")
@@ -175,6 +179,8 @@ if __name__ == "__main__":
     cli.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     cli.add_argument("--allocated-gpu", action="store_true")
     cli.add_argument("--schedule", type=Path, help="Frozen 128-step training order and held-out panel")
+    cli.add_argument("--schedule-sha256", help="Digest obtained when approving the comparison schedule")
     opts = cli.parse_args()
     print(json.dumps(run(opts.prepared, opts.output, steps=opts.steps, device=opts.device,
-                         allocated_gpu=opts.allocated_gpu, schedule_path=opts.schedule), indent=2))
+                         allocated_gpu=opts.allocated_gpu, schedule_path=opts.schedule,
+                         schedule_sha256=opts.schedule_sha256), indent=2))

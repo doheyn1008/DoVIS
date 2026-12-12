@@ -27,12 +27,20 @@ class PilotTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "schedule.json"
             path.write_text(json.dumps(spec), encoding="utf-8")
-            accepted, _ = load_schedule(path, "evidence", len(train) * WIDTH, len(dev) * WIDTH)
+            original_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+            accepted, _ = load_schedule(path, "evidence", len(train) * WIDTH, len(dev) * WIDTH,
+                                        expected_sha256=original_hash)
             self.assertEqual([tuple(row) for row in accepted["train"]], selected)
+            spec["train"][0], spec["train"][1] = spec["train"][1], spec["train"][0]
+            path.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "schedule SHA256"):
+                load_schedule(path, "evidence", len(train) * WIDTH, len(dev) * WIDTH,
+                              expected_sha256=original_hash)
             spec["dev"][1] = (spec["dev"][0][0] + 1, *spec["dev"][1][1:])
             path.write_text(json.dumps(spec), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Overlapping dev"):
-                load_schedule(path, "evidence", len(train) * WIDTH, len(dev) * WIDTH)
+                load_schedule(path, "evidence", len(train) * WIDTH, len(dev) * WIDTH,
+                              expected_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
     def test_near_duplicates_are_rejected_across_splits(self):
         pattern = "사과 우산 겨울 감자 여름 보리 새벽 가지 오후 저녁 주말 다시 종이 물결 도시 바구니"

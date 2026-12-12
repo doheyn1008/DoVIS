@@ -13,7 +13,7 @@ import re
 import time
 import unicodedata as ud
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 WIKI = "https://ko.wikipedia.org"
@@ -85,6 +85,8 @@ def request(endpoint, params=None):
                          timeout=30) as reply:
                 if not reply.geturl().startswith(WIKI + "/"):
                     raise ValueError("Unexpected Wikimedia host")
+                if endpoint.startswith("/w/rest.php/v1/revision/") and urlsplit(reply.geturl()).path != endpoint:
+                    raise ValueError("Wikimedia changed the requested revision endpoint")
                 payload = reply.read(8_000_001)
             if len(payload) > 8_000_000:
                 raise ValueError("Unexpected Wikimedia response size")

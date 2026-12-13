@@ -130,13 +130,14 @@ class CorpusBoundaryTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             train_text, path = root / "lid.txt", root / "lid.bin"
-            rows = [f"__label__{lang} {TEXT[lang]}" for _ in range(20) for lang in ("en", "es")]
+            sentences = {"en": "hello friend good evening", "es": "hola amiga buenas tardes"}
+            rows = [f"__label__{lang} {sentences[lang]}" for _ in range(80) for lang in ("en", "es")]
             train_text.write_bytes(("\n".join(rows) + "\n").encode("utf-8"))
-            model = fasttext.train_supervised(input=str(train_text), dim=16, epoch=25, lr=0.5,
-                                              minCount=1, thread=1, verbose=0)
+            model = fasttext.train_supervised(input=str(train_text), dim=8, epoch=10, lr=0.05, loss="softmax",
+                                              minCount=1, bucket=1024, thread=1, verbose=0)
             model.save_model(str(path))
             detector = dataset.FastText(path, file_sha(path))
-            scores = detector.predict([TEXT["es"], TEXT["en"]])
+            scores = detector.predict([sentences["es"], sentences["en"]])
             self.assertEqual([row[0] for row in scores], ["es", "en"])
             self.assertTrue(all(score > runner for _, score, runner in scores))
             with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):

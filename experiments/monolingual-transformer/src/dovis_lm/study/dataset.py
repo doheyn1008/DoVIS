@@ -25,6 +25,7 @@ MAX_DOCUMENT = 24_000
 MAX_SEGMENT = 2400
 MAX_LANG_SPAN = 128
 SHARD_ROWS = 2000
+LID_176_FTZ_SHA256 = "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83"
 
 
 class FastText:
@@ -40,8 +41,22 @@ class FastText:
 
     def predict(self, texts):
         labels, probabilities = self.model.predict(list(texts), k=2)
-        return [(str(names[0]).removeprefix("__label__"), float(scores[0]), float(scores[1]))
-                for names, scores in zip(labels, probabilities, strict=True)]
+        results = []
+        for names, scores in zip(labels, probabilities, strict=True):
+            if not len(names) or not len(scores):
+                results.append(("", 0.0, 1.0))
+                continue
+            winner = float(scores[0])
+            if len(scores) > 1:
+                runner_up = float(scores[1])
+            elif self.evidence["model_sha256"] == LID_176_FTZ_SHA256 and math.isfinite(winner):
+                # The pinned detection model normalizes class scores. Bound an omitted
+                # class by the remaining probability mass with slack for rounding.
+                runner_up = max(0.0, 1.001 - winner)
+            else:
+                runner_up = 1.0
+            results.append((str(names[0]).removeprefix("__label__"), winner, runner_up))
+        return results
 
 
 def _source_rows(manifest_path, expected):

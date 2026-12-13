@@ -127,7 +127,7 @@ class CorpusBoundaryTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("DOVIS_LID_FIXTURE"), "locked fastText CI fixture unavailable")
     def test_native_fasttext_scores_multiple_spans_and_checks_the_model_bytes(self):
         path = Path(os.environ["DOVIS_LID_FIXTURE"])
-        sha = "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83"
+        sha = dataset.LID_176_FTZ_SHA256
         detector = dataset.FastText(path, sha)
         scores = detector.predict([TEXT[language] for language in LANGUAGES])
         self.assertEqual([row[0] for row in scores], list(LANGUAGES))
@@ -135,6 +135,19 @@ class CorpusBoundaryTests(unittest.TestCase):
         self.assertEqual(detector.evidence["model_sha256"], sha)
         with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
             dataset.FastText(path, "0" * 64)
+
+    def test_detector_uses_conservative_bounds_for_unreported_scores(self):
+        class MissingScores:
+            def predict(self, texts, k):
+                return [("__label__en",), (), ("__label__es", "__label__en")], [(0.99,), (), (0.93, 0.06)]
+
+        detector = dataset.FastText.__new__(dataset.FastText)
+        detector.model = MissingScores()
+        detector.evidence = {"model_sha256": "0" * 64}
+        samples = ["first", "second", "third"]
+        self.assertEqual(detector.predict(samples), [("en", 0.99, 1.0), ("", 0.0, 1.0), ("es", 0.93, 0.06)])
+        detector.evidence = {"model_sha256": dataset.LID_176_FTZ_SHA256}
+        self.assertAlmostEqual(detector.predict(samples)[0][2], 0.011)
 
     @unittest.skipUnless(importlib.util.find_spec("mwparserfromhell"), "MediaWiki parser unavailable")
     def test_wiki_conversion_requires_exact_cleared_revision_and_excludes_imports(self):

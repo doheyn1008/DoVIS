@@ -14,7 +14,7 @@ import time
 import unicodedata as ud
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 WIKI = "https://ko.wikipedia.org"
 AGENT = "DoVISCorpusPilot/0.2 (https://github.com/doheyn1008/DoVIS)"
@@ -76,17 +76,32 @@ class Prose(HTMLParser):
             self.paragraph.append(value)
 
 
+def validate_url(url, endpoint):
+    target = urlsplit(url)
+    if target.scheme != "https" or target.netloc != "ko.wikipedia.org":
+        raise ValueError("Unexpected Wikimedia host or protocol")
+    if endpoint.startswith("/w/rest.php/v1/revision/") and target.path != endpoint:
+        raise ValueError("Wikimedia changed the requested revision endpoint")
+
+
+class WikiRedirect(HTTPRedirectHandler):
+    def __init__(self, endpoint):
+        self.endpoint = endpoint
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_url(newurl, self.endpoint)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def request(endpoint, params=None):
     url = WIKI + endpoint + ("?" + urlencode(params, encoding="utf-8") if params else "")
+    opener = build_opener(WikiRedirect(endpoint))
     for attempt in range(4):
         time.sleep(0.75)
         try:
-            with urlopen(Request(url, headers={"User-Agent": AGENT, "Accept-Encoding": "identity"}),
-                         timeout=30) as reply:
-                if not reply.geturl().startswith(WIKI + "/"):
-                    raise ValueError("Unexpected Wikimedia host")
-                if endpoint.startswith("/w/rest.php/v1/revision/") and urlsplit(reply.geturl()).path != endpoint:
-                    raise ValueError("Wikimedia changed the requested revision endpoint")
+            req = Request(url, headers={"User-Agent": AGENT, "Accept-Encoding": "identity"})
+            with opener.open(req, timeout=30) as reply:
+                validate_url(reply.geturl(), endpoint)
                 payload = reply.read(8_000_001)
             if len(payload) > 8_000_000:
                 raise ValueError("Unexpected Wikimedia response size")

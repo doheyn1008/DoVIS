@@ -27,8 +27,11 @@ def load_pages(paths):
     groups = {}
     source_hashes = {}
     for path in paths:
+        key = f"{path.name}/{path.parent.name}"
+        if key in source_hashes:
+            raise ValueError(f"Repeated collection snapshot identity: {key}")
         raw = path.read_bytes()
-        source_hashes[str(path.name + "/" + path.parent.name)] = digest(raw)
+        source_hashes[key] = digest(raw)
         for line in raw.splitlines():
             page = json.loads(line)
             if not page["candidates"]:

@@ -67,6 +67,6 @@ gpu-run --gpus 1 --time 00:15:00 \
 작업 #71 원본이 있으면 CPU에서 다음과 같이 토큰·일정·보고서의 일치를 확인할 수 있습니다. 새 일정이 원본과 바이트 단위로 동일한지 검사합니다. 별도 `--checkpoint`를 주면 가중치 파일도 역직렬화 없이 해시로 확인합니다.
 
 ```bash
-PYTHONPATH=src python pilot/verify_job71.py \
+"$python_bin" "$pilot/verify_job71.py" \
   --archive /path/to/reviewed-128-inputs.zip --report /path/to/report.json
 ```

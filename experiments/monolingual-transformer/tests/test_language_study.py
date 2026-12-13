@@ -1,6 +1,7 @@
 import bz2
 import importlib.util
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -123,25 +124,17 @@ class CorpusBoundaryTests(unittest.TestCase):
                 dataset.prepare(manifest, file_sha(manifest), Detector(), root / "failed")
             self.assertFalse((root / "failed").exists())
 
-    @unittest.skipUnless(importlib.util.find_spec("fasttext"), "fastText binding unavailable")
+    @unittest.skipUnless(os.environ.get("DOVIS_LID_FIXTURE"), "locked fastText CI fixture unavailable")
     def test_native_fasttext_scores_multiple_spans_and_checks_the_model_bytes(self):
-        import fasttext
-
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            train_text, path = root / "lid.txt", root / "lid.bin"
-            sentences = {"en": "hello friend good evening", "es": "hola amiga buenas tardes"}
-            rows = [f"__label__{lang} {sentences[lang]}" for _ in range(80) for lang in ("en", "es")]
-            train_text.write_bytes(("\n".join(rows) + "\n").encode("utf-8"))
-            model = fasttext.train_supervised(input=str(train_text), dim=8, epoch=10, lr=0.05, loss="softmax",
-                                              minCount=1, bucket=1024, thread=1, verbose=0)
-            model.save_model(str(path))
-            detector = dataset.FastText(path, file_sha(path))
-            scores = detector.predict([sentences["es"], sentences["en"]])
-            self.assertEqual([row[0] for row in scores], ["es", "en"])
-            self.assertTrue(all(score > runner for _, score, runner in scores))
-            with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
-                dataset.FastText(path, "0" * 64)
+        path = Path(os.environ["DOVIS_LID_FIXTURE"])
+        sha = "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83"
+        detector = dataset.FastText(path, sha)
+        scores = detector.predict([TEXT[language] for language in LANGUAGES])
+        self.assertEqual([row[0] for row in scores], list(LANGUAGES))
+        self.assertTrue(all(score > runner for _, score, runner in scores))
+        self.assertEqual(detector.evidence["model_sha256"], sha)
+        with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
+            dataset.FastText(path, "0" * 64)
 
     @unittest.skipUnless(importlib.util.find_spec("mwparserfromhell"), "MediaWiki parser unavailable")
     def test_wiki_conversion_requires_exact_cleared_revision_and_excludes_imports(self):

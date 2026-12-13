@@ -46,9 +46,15 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install 'torch==2.15.0+cpu' --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install 'sentencepiece==0.2.3' 'mwparserfromhell==0.7.2' 'matplotlib==3.10.8' 'fasttext==0.9.3'
+      - run: >-
+          python -m dovis_lm.study download
+          https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.ftz
+          8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83
+          --max-bytes 1000000 --output "$RUNNER_TEMP/dovis-lid.176.ftz"
       - run: python -m unittest discover -s tests -v
         env:
           PYTHONPATH: src:../neural-device
+          DOVIS_LID_FIXTURE: ${{ runner.temp }}/dovis-lid.176.ftz
       - run: python pilot/test_pilot.py
         env:
           PYTHONPATH: src:../neural-device

@@ -69,7 +69,7 @@ Wikipedia는 설명·서술 자료를 확보하는 출발점이다. 일상 대�
 
 ## CPU 검증과 추후 실행 명령
 
-Python 3.12 검증 환경의 CPU PyTorch, SentencePiece 0.2.3, matplotlib 3.10.8, mwparserfromhell 0.7.2를 사용한다. 연구 자료를 준비할 때는 `fasttext` 0.9.3과 별도로 승인한 `.bin` 파일의 SHA256을 사용한다. SHA 인수에는 수집·검수 시 별도로 고정한 값을 준다. 파일이 있는지만 확인하며 즉석에서 해시를 재발급하는 흐름을 쓰면 검수 기준점을 잃는다.
+Python 3.12 검증 환경의 CPU PyTorch, SentencePiece 0.2.3, matplotlib 3.10.8, mwparserfromhell 0.7.2를 사용한다. 연구 자료를 준비할 때는 `fasttext` 0.9.3과 별도로 승인한 판별기 파일의 SHA256을 사용한다. CPU CI는 해시를 고정한 공식 fastText 압축 판별기에 새로 쓴 합성 문장만 넣어 추론을 검증한다. SHA 인수에는 수집·검수 시 별도로 고정한 값을 준다. 파일이 있는지만 확인하며 즉석에서 해시를 재발급하는 흐름을 쓰면 검수 기준점을 잃는다. [fastText 판별기 파일 및 라이선스](https://fasttext.cc/docs/en/language-identification.html)
 
 ```bash
 cd /data/users/"$USER"/DoVIS/experiments/monolingual-transformer
